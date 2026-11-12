@@ -13,7 +13,7 @@ export default function FavoriteButton({
 }: FavoriteButtonProps) {
   return (
     <button 
-      className={`transition-colors duration-200 ${isFavorited ? "text-cancel" : "text-muted hover:text-cancel"}`}
+      className={`rounded-default bg-transparent transition-colors duration-200 ${isFavorited ? "text-cancel" : "text-muted dark:text-foreground/50 hover:text-cancel dark:hover:text-cancel"}`}
       onClick={(e) => {
         e.stopPropagation();
         onToggle(e);

@@ -45,11 +45,11 @@ export default function Dropdown({
       
       {/* Dropdown Button */}
       <div
-        className="flex items-center w-full px-3 py-2 md:py-3 bg-background rounded-default shadow-default hover:shadow-hover cursor-pointer transition-all duration-300"
+        className="flex items-center w-full px-3 py-2 md:py-3 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover cursor-pointer transition-all duration-300"
         onClick={() => setIsOpen(!isOpen)}
       >
         {selectedOption?.icon && (
-          <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center mr-3">
+          <div className="w-6 h-6 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-3">
             <Image
               src={selectedOption.icon}
               alt={selectedOption.label || selectedOption.value}
@@ -86,15 +86,15 @@ export default function Dropdown({
       
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-background rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted">
+        <div className="absolute top-full left-0 right-0 mt-2 bg-background dark:bg-muted rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted dark:border-foreground/15">
           {options.map((option) => (
             <div
               key={option.value}
               onClick={() => handleSelect(option.value)}
-              className="flex items-center p-3 hover:bg-muted cursor-pointer"
+              className="flex items-center p-3 hover:bg-muted dark:hover:bg-interactive-hover cursor-pointer"
             >
               {option.icon && (
-                <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center mr-3">
+                <div className="w-6 h-6 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-3">
                   <Image
                     src={option.icon}
                     alt={option.label || option.value}

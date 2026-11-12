@@ -86,7 +86,7 @@ export default function FocusPage() {
             onClick={() =>
               router.push(build?.id ? `/builds/${build.id}` : "/builds")
             }
-            className="text-center mb-8 flex flex-col items-center gap-2 flex-shrink-0 focus:outline-none"
+            className="dark:bg-muted dark:hover:bg-interactive-hover rounded-default text-center mb-8 flex flex-col items-center gap-2 flex-shrink-0 focus:outline-none"
           >
             <CivIcon civilization={build.civilization} showName={true} />
             <Header text={build.title} />

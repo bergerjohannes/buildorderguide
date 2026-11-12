@@ -32,13 +32,13 @@ export default function AttributeBadges({
       {visibleAttributes.map((attr, index) => (
         <span
           key={index}
-          className="bg-muted text-foreground rounded-default font-medium text-sm px-2 py-1"
+          className="bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 text-foreground rounded-default font-medium text-sm px-2 py-1"
         >
           {attr}
         </span>
       ))}
       {remainingCount > 0 && (
-        <span className="bg-muted text-foreground rounded-default font-medium text-sm px-2 py-1">
+        <span className="bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 text-foreground rounded-default font-medium text-sm px-2 py-1">
           +{remainingCount}
         </span>
       )}

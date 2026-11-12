@@ -43,7 +43,7 @@ export default function AuthPromptModal({
                         </Button>
                         <button
                             onClick={onClose}
-                            className="mt-2 text-sm text-foreground/60 hover:text-foreground transition-colors"
+                            className="mt-2 text-sm text-foreground/60 hover:text-foreground transition-colors dark:bg-muted dark:hover:bg-interactive-hover dark:rounded-default dark:px-4 dark:py-2"
                         >
                             Cancel
                         </button>

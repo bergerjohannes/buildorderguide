@@ -18,7 +18,7 @@ export default function DifficultyBadge({
   const difficultyLabel = getDifficultyLabel(difficulty);
 
   return (
-    <div className="flex items-center space-x-2 bg-muted rounded-default px-2 py-1">
+    <div className="flex items-center space-x-2 bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 rounded-default px-2 py-1">
       <Image
         src={getDifficultyImagePath(difficulty)}
         alt={`${difficultyLabel} difficulty`}

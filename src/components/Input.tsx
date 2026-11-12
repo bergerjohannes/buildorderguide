@@ -25,7 +25,7 @@ export default function Input({
   className = '',
   min,
 }: InputProps) {
-  const baseClasses = "bg-background rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
+  const baseClasses = "bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground transition-colors";
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (type === 'number') {

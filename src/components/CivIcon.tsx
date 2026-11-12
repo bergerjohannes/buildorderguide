@@ -26,7 +26,7 @@ export default function CivIcon({
   if (showName) {
     return (
       <div className="flex items-center space-x-2">
-        <div className="rounded-full bg-muted flex items-center justify-center p-1">
+        <div className="rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center p-1">
           <Image
             src={civImagePath}
             alt={civilization}
@@ -46,7 +46,7 @@ export default function CivIcon({
   }
 
   return (
-    <div className="rounded-full bg-muted flex items-center justify-center p-1">
+    <div className="rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center p-1">
       <Image
         src={civImagePath}
         alt={civilization}

@@ -23,10 +23,10 @@ export default function Rating({ rating, size = "medium" }: RatingProps) {
           key={star}
           className={`${starSize} ${
             hasNoRating
-              ? "text-muted"
+              ? "text-muted dark:text-foreground/50"
               : star <= actualRating
               ? "text-foreground"
-              : "text-muted"
+              : "text-muted dark:text-foreground/50"
           }`}
           fill="currentColor"
           viewBox="0 0 20 20"

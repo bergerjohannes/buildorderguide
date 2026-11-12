@@ -325,7 +325,7 @@ export default function FocusMode({ build }: FocusModeProps) {
                 }
                 disabled={!canGoPrev}
                 className={`h-10 w-10 rounded-md font-bold text-lg transition-colors ${canGoPrev
-                  ? "bg-foreground text-background hover:brightness-95"
+                  ? "bg-foreground text-background hover:brightness-95 dark:bg-muted dark:text-foreground dark:hover:bg-interactive-hover"
                   : "bg-muted text-foreground/40 cursor-not-allowed"
                   }`}
               >
@@ -343,7 +343,7 @@ export default function FocusMode({ build }: FocusModeProps) {
                 }
                 disabled={!canGoNext}
                 className={`h-10 w-10 rounded-md font-bold text-lg transition-colors ${canGoNext
-                  ? "bg-foreground text-background hover:brightness-95"
+                  ? "bg-foreground text-background hover:brightness-95 dark:bg-muted dark:text-foreground dark:hover:bg-interactive-hover"
                   : "bg-muted text-foreground/40 cursor-not-allowed"
                   }`}
               >

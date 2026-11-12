@@ -89,7 +89,7 @@ export default function ImageSelector({
       {/* Current Selection Display */}
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full bg-background rounded-default shadow-default hover:shadow-hover p-3 cursor-pointer transition-all duration-300"
+        className="w-full bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover p-3 cursor-pointer transition-all duration-300"
       >
         <div className="flex items-center space-x-3">
           <img
@@ -108,14 +108,14 @@ export default function ImageSelector({
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-background rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted">
+        <div className="absolute top-full left-0 right-0 mt-1 bg-background dark:bg-muted rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted dark:border-foreground/15">
           {/* No Image Option */}
           <div
             onClick={() => {
               onImageSelect(undefined);
               setIsOpen(false);
             }}
-            className="flex items-center space-x-3 p-3 hover:bg-muted cursor-pointer"
+            className="flex items-center space-x-3 p-3 hover:bg-muted dark:hover:bg-interactive-hover cursor-pointer"
           >
             <img
               src="/images/Other/BuildImagePlaceholder.png"
@@ -133,7 +133,7 @@ export default function ImageSelector({
                 onImageSelect(imageName);
                 setIsOpen(false);
               }}
-              className="flex items-center space-x-3 p-3 hover:bg-muted cursor-pointer"
+              className="flex items-center space-x-3 p-3 hover:bg-muted dark:hover:bg-interactive-hover cursor-pointer"
             >
               <img
                 src={

@@ -142,8 +142,8 @@ export default function BuilderPage() {
                     type="button"
                     onClick={() => setAdminViewMode("mine")}
                     className={`px-3 py-1 text-sm font-medium transition-colors ${adminViewMode === "mine"
-                      ? "bg-foreground text-background"
-                      : "bg-background text-foreground hover:bg-muted"
+                      ? "bg-foreground text-background dark:bg-interactive-hover dark:text-foreground"
+                      : "bg-background text-foreground hover:bg-muted dark:bg-muted dark:hover:bg-interactive-hover"
                       }`}
                   >
                     My Builds
@@ -152,8 +152,8 @@ export default function BuilderPage() {
                     type="button"
                     onClick={() => setAdminViewMode("all")}
                     className={`px-3 py-1 text-sm font-medium transition-colors border-l border-foreground/20 ${adminViewMode === "all"
-                      ? "bg-foreground text-background"
-                      : "bg-background text-foreground hover:bg-muted"
+                      ? "bg-foreground text-background dark:bg-interactive-hover dark:text-foreground"
+                      : "bg-background text-foreground hover:bg-muted dark:bg-muted dark:hover:bg-interactive-hover"
                       }`}
                   >
                     All Builds
@@ -199,7 +199,7 @@ export default function BuilderPage() {
                     key={build.id}
                     type="button"
                     onClick={() => handleSelectBuild(build.id)}
-                    className="group cursor-pointer rounded-default border border-foreground/10 bg-background/80 p-4 text-left shadow-default transition-transform duration-200 hover:-translate-y-1 hover:shadow-hover focus:outline-none focus:ring-2 focus:ring-foreground/60"
+                    className="group cursor-pointer rounded-default border border-foreground/10 bg-background/80 dark:bg-muted dark:hover:bg-interactive-hover p-4 text-left shadow-default transition-transform duration-200 hover:-translate-y-1 hover:shadow-hover focus:outline-none focus:ring-2 focus:ring-foreground/60"
                   >
                     <div className="flex items-start justify-between">
                       <CivIcon civilization={build.civilization} showName={true} size="sm" />

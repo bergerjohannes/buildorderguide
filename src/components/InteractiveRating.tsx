@@ -47,7 +47,7 @@ export default function InteractiveRating({
 
   const getStarColor = (starNumber: number) => {
     const activeRating = hoverRating || currentRating;
-    return starNumber <= activeRating ? "text-primary" : "text-muted";
+    return starNumber <= activeRating ? "text-primary" : "text-muted dark:text-foreground/50";
   };
 
   const content = (
@@ -77,7 +77,7 @@ export default function InteractiveRating({
               disabled 
                 ? "cursor-not-allowed opacity-50" 
                 : "cursor-pointer hover:scale-110 transition-transform duration-200"
-            } p-1`}
+            } p-1 rounded-default dark:bg-muted dark:enabled:hover:bg-interactive-hover`}
             onClick={() => handleClick(starNumber)}
             onMouseEnter={() => handleMouseEnter(starNumber)}
             disabled={disabled}

@@ -224,7 +224,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
               type="email"
               autoComplete="email"
               required
-              className={`appearance-none relative block w-full px-3 py-2 border border-foreground placeholder-foreground text-foreground focus:outline-none focus:ring-2 focus:ring-foreground ${
+              className={`appearance-none relative block w-full px-3 py-2 border border-foreground dark:border-foreground/20 dark:bg-muted dark:hover:bg-interactive-hover placeholder-foreground text-foreground focus:outline-none focus:ring-2 focus:ring-foreground ${
                 isReset ? "rounded-default" : "rounded-t-default"
               }`}
               placeholder="Email address"
@@ -248,7 +248,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 type="password"
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 required
-                className={`appearance-none relative block w-full px-3 py-2 border border-foreground placeholder-foreground text-foreground focus:outline-none focus:ring-2 focus:ring-foreground ${
+                className={`appearance-none relative block w-full px-3 py-2 border border-foreground dark:border-foreground/20 dark:bg-muted dark:hover:bg-interactive-hover placeholder-foreground text-foreground focus:outline-none focus:ring-2 focus:ring-foreground ${
                   isLogin ? "rounded-b-default" : "rounded-none"
                 }`}
                 placeholder="Password"
@@ -273,7 +273,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 type="password"
                 autoComplete="new-password"
                 required
-                className="appearance-none relative block w-full px-3 py-2 border border-foreground placeholder-foreground text-foreground rounded-b-default focus:outline-none focus:ring-2 focus:ring-foreground"
+                className="appearance-none relative block w-full px-3 py-2 border border-foreground dark:border-foreground/20 dark:bg-muted dark:hover:bg-interactive-hover placeholder-foreground text-foreground rounded-b-default focus:outline-none focus:ring-2 focus:ring-foreground"
                 placeholder="Confirm password"
                 value={state.confirmPassword}
                 onChange={(e) =>
@@ -330,7 +330,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         <div className="text-center">
           <Link
             href={switchLink}
-            className="font-medium text-foreground hover:text-foreground text-pretty"
+            className="font-medium text-foreground hover:text-foreground text-pretty dark:bg-muted dark:hover:bg-interactive-hover dark:rounded-default dark:px-3 dark:py-2"
             prefetch={false}
           >
             {switchText}
@@ -340,7 +340,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
           <div className="text-center">
             <Link
               href="/forgot-password"
-              className="font-medium text-foreground hover:text-foreground text-pretty"
+              className="font-medium text-foreground hover:text-foreground text-pretty dark:bg-muted dark:hover:bg-interactive-hover dark:rounded-default dark:px-3 dark:py-2"
               prefetch={false}
             >
               Forgot your password?

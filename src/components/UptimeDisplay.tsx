@@ -24,7 +24,7 @@ function UptimeDisplay({ build }: UptimeDisplayProps) {
     <div className="flex items-center flex-wrap gap-2 mb-2">
       {/* Feudal Age Uptime */}
       {feudalUptime && (
-        <div className="flex items-center space-x-2 bg-muted px-2 py-1 rounded-default">
+        <div className="flex items-center space-x-2 bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 px-2 py-1 rounded-default">
           <Image
             src="/images/Ages/feudal_age_de.png"
             alt="Feudal Age Uptime"
@@ -39,7 +39,7 @@ function UptimeDisplay({ build }: UptimeDisplayProps) {
 
       {/* Castle Age Uptime */}
       {castleUptime && hasCastle && (
-        <div className="flex items-center space-x-2 bg-muted px-2 py-1 rounded-default">
+        <div className="flex items-center space-x-2 bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 px-2 py-1 rounded-default">
           <Image
             src="/images/Ages/castle_age_de.png"
             alt="Castle Age Uptime"
@@ -54,7 +54,7 @@ function UptimeDisplay({ build }: UptimeDisplayProps) {
 
       {/* Imperial Age Uptime */}
       {imperialUptime && hasImperial && (
-        <div className="flex items-center space-x-2 bg-muted px-2 py-1 rounded-default">
+        <div className="flex items-center space-x-2 bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 px-2 py-1 rounded-default">
           <Image
             src="/images/Ages/imperial_age_de.png"
             alt="Imperial Age Uptime"

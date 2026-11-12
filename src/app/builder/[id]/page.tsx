@@ -659,7 +659,7 @@ function StepActionLabel({ text }: { text: string }) {
 }
 
 const sentenceInputClass =
-  "py-1 text-xs bg-background rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
+  "py-1 text-xs bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
 
 function StepToken({
   label,
@@ -716,7 +716,7 @@ function StepTokenButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center justify-center h-10 px-1 rounded-default bg-muted text-xs font-semibold uppercase tracking-wide text-foreground hover:text-foreground hover:bg-muted/80 transition-colors cursor-pointer"
+      className="inline-flex items-center justify-center h-10 px-1 rounded-default bg-muted text-xs font-semibold uppercase tracking-wide text-foreground hover:text-foreground hover:bg-muted/80 dark:hover:bg-interactive-hover transition-colors cursor-pointer"
     >
       {children}
     </button>
@@ -1427,7 +1427,7 @@ export default function BuilderEditorPage() {
                         title: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 bg-background rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground"
+                    className="w-full px-3 py-2 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground"
                   />
                 </div>
 
@@ -1457,7 +1457,7 @@ export default function BuilderEditorPage() {
                       })
                     }
                     placeholder="Enter author name..."
-                    className="w-full px-3 py-2 bg-background rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground"
+                    className="w-full px-3 py-2 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground"
                   />
                 </div>
 
@@ -1475,7 +1475,7 @@ export default function BuilderEditorPage() {
                       })
                     }
                     placeholder="Enter source (e.g., YouTube channel, website, etc.)..."
-                    className="w-full px-3 py-2 bg-background rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground"
+                    className="w-full px-3 py-2 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground"
                   />
                 </div>
 
@@ -1493,7 +1493,7 @@ export default function BuilderEditorPage() {
                     }
                     placeholder="Enter build description..."
                     rows={3}
-                    className="w-full px-3 py-2 bg-background rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground resize-none"
+                    className="w-full px-3 py-2 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground resize-none"
                   />
                 </div>
 
@@ -1530,7 +1530,7 @@ export default function BuilderEditorPage() {
                                 {label}
                                 <button
                                   onClick={() => removeAttribute(attribute)}
-                                  className="ml-2 text-cancel hover:text-cancel"
+                                  className="ml-2 text-cancel hover:text-cancel rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
                                 >
                                   &times;
                                 </button>
@@ -2155,7 +2155,7 @@ const StepEditor = React.memo(function StepEditor({
                     <button
                       type="button"
                       onClick={handleRemove}
-                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer"
+                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
                       aria-label="Remove structure"
                     >
                       ×
@@ -2485,7 +2485,7 @@ const StepEditor = React.memo(function StepEditor({
                         );
                         updateBuildings(next);
                       }}
-                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer"
+                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
                       aria-label="Remove structure"
                     >
                       ×
@@ -2629,7 +2629,7 @@ const StepEditor = React.memo(function StepEditor({
                       const next = techs.filter((_, idx) => idx !== techIndex);
                       updateTechs(next);
                     }}
-                    className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer"
+                    className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
                     aria-label="Remove technology"
                   >
                     ×
@@ -2829,7 +2829,7 @@ const StepEditor = React.memo(function StepEditor({
                         const next = buildings.filter((_, idx) => idx !== buildingIndex);
                         updateBuildings(next);
                       }}
-                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer"
+                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
                       aria-label="Remove structure"
                     >
                       ×
@@ -3217,7 +3217,7 @@ const StepEditor = React.memo(function StepEditor({
       </label>
       <div className="flex flex-col gap-0">
         <button
-          className="inline-flex h-10 w-8 items-center justify-center rounded-default text-foreground/70 transition-colors hover:text-primary disabled:text-foreground/40 disabled:cursor-not-allowed cursor-grab active:cursor-grabbing"
+          className="inline-flex h-10 w-8 items-center justify-center rounded-default dark:bg-muted dark:enabled:hover:bg-interactive-hover text-foreground/70 transition-colors hover:text-primary disabled:text-foreground/40 disabled:cursor-not-allowed cursor-grab active:cursor-grabbing"
           type="button"
           aria-label="Drag to reorder step"
           title="Drag to reorder"
@@ -3241,7 +3241,7 @@ const StepEditor = React.memo(function StepEditor({
         </button>
         <button
           type="button"
-          className="text-sm text-cancel hover:text-cancel/80 transition-colors cursor-pointer"
+          className="text-sm text-cancel hover:text-cancel/80 transition-colors cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
           onClick={() => onDelete(index)}
           aria-label="Delete step"
         >

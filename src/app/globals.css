@@ -1,24 +1,45 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #0F172A;
   --primary: #387780;
   --cancel: #FB7185;
   --muted: #F7F8FE;
+  --badge: var(--muted);
+  --elevation-default: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --elevation-hover: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+
+/* Follow the browser preference, including changes while the page is open. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0F172A;
+    --foreground: #F1F5F9;
+    --primary: #7AC5CC;
+    --muted: #1E293B;
+    --badge: #0F172A;
+    --elevation-default: 0 0 0 1px rgb(241 245 249 / 0.08), 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+    --elevation-hover: 0 0 0 1px rgb(241 245 249 / 0.16), 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
   --color-secondary: var(--secondary);
   --color-cancel: var(--cancel);
   --color-muted: var(--muted);
+  --color-badge: var(--badge);
+  --color-interactive-hover: color-mix(in srgb, var(--muted) 90%, var(--foreground));
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --radius-default: 8px;
-  --shadow-default: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --shadow-hover: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-default: var(--elevation-default);
+  --shadow-hover: var(--elevation-hover);
 }
 
 body {

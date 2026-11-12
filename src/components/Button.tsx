@@ -19,12 +19,12 @@ export default function Button({
   const getVariantClasses = () => {
     switch (variant) {
       case "danger":
-        return "bg-cancel hover:bg-background text-background hover:text-cancel border border-transparent hover:border-cancel";
+        return "bg-cancel hover:bg-background text-background hover:text-cancel border border-transparent hover:border-cancel dark:bg-muted dark:text-cancel dark:border-cancel/30 dark:hover:bg-interactive-hover";
       case "secondary":
-        return "bg-background hover:bg-foreground text-foreground hover:text-background border border-foreground hover:border-transparent";
+        return "bg-background hover:bg-foreground text-foreground hover:text-background border border-foreground hover:border-transparent dark:bg-muted dark:border-foreground/20 dark:hover:bg-interactive-hover dark:hover:text-foreground dark:hover:border-foreground/30";
       case "default":
       default:
-        return "bg-foreground hover:bg-background text-background hover:text-foreground border border-transparent hover:border-foreground";
+        return "bg-foreground hover:bg-background text-background hover:text-foreground border border-transparent hover:border-foreground dark:bg-muted dark:text-foreground dark:border-foreground/15 dark:hover:bg-interactive-hover dark:hover:border-foreground/25";
     }
   };
 

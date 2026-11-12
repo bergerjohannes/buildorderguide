@@ -533,8 +533,8 @@ export default function Home() {
                     type="button"
                     onClick={() => setViewMode("cards")}
                     className={`px-3 py-1 text-sm font-medium transition-colors ${viewMode === "cards"
-                      ? "bg-foreground text-background"
-                      : "bg-background text-foreground hover:bg-muted"
+                      ? "bg-foreground text-background dark:bg-interactive-hover dark:text-foreground"
+                      : "bg-background text-foreground hover:bg-muted dark:bg-muted dark:hover:bg-interactive-hover"
                       }`}
                   >
                     Cards
@@ -543,8 +543,8 @@ export default function Home() {
                     type="button"
                     onClick={() => setViewMode("table")}
                     className={`px-3 py-1 text-sm font-medium transition-colors border-l border-foreground/20 ${viewMode === "table"
-                      ? "bg-foreground text-background"
-                      : "bg-background text-foreground hover:bg-muted"
+                      ? "bg-foreground text-background dark:bg-interactive-hover dark:text-foreground"
+                      : "bg-background text-foreground hover:bg-muted dark:bg-muted dark:hover:bg-interactive-hover"
                       }`}
                   >
                     Table
@@ -573,31 +573,31 @@ export default function Home() {
                       <table className="min-w-full divide-y divide-foreground/10">
                         <thead className="bg-muted">
                           <tr>
-                            <th className="px-4 py-3 text-center text-sm font-semibold text-foreground cursor-pointer" onClick={() => handleSort("civilization")}>
+                            <th className="px-4 py-3 text-center text-sm font-semibold text-foreground cursor-pointer dark:hover:bg-interactive-hover" onClick={() => handleSort("civilization")}>
                               <div className="inline-flex items-center gap-2 hover:text-primary transition-colors">
                                 Civ
                                 {renderSortIndicator("civilization")}
                               </div>
                             </th>
-                            <th className="px-4 py-3 text-left text-sm font-semibold text-foreground cursor-pointer" onClick={() => handleSort("title")}>
+                            <th className="px-4 py-3 text-left text-sm font-semibold text-foreground cursor-pointer dark:hover:bg-interactive-hover" onClick={() => handleSort("title")}>
                               <div className="flex items-center gap-2 hover:text-primary transition-colors">
                                 Title
                                 {renderSortIndicator("title")}
                               </div>
                             </th>
-                            <th className="px-4 py-3 text-center text-sm font-semibold text-foreground cursor-pointer" onClick={() => handleSort("pop")}>
+                            <th className="px-4 py-3 text-center text-sm font-semibold text-foreground cursor-pointer dark:hover:bg-interactive-hover" onClick={() => handleSort("pop")}>
                               <div className="inline-flex items-center gap-2 hover:text-primary transition-colors">
                                 Population
                                 {renderSortIndicator("pop")}
                               </div>
                             </th>
-                            <th className="px-4 py-3 text-left text-sm font-semibold text-foreground cursor-pointer" onClick={() => handleSort("difficulty")}>
+                            <th className="px-4 py-3 text-left text-sm font-semibold text-foreground cursor-pointer dark:hover:bg-interactive-hover" onClick={() => handleSort("difficulty")}>
                               <div className="flex items-center gap-2 hover:text-primary transition-colors">
                                 Difficulty
                                 {renderSortIndicator("difficulty")}
                               </div>
                             </th>
-                            <th className="px-4 py-3 text-center text-sm font-semibold text-foreground cursor-pointer" onClick={() => handleSort("rating")}>
+                            <th className="px-4 py-3 text-center text-sm font-semibold text-foreground cursor-pointer dark:hover:bg-interactive-hover" onClick={() => handleSort("rating")}>
                               <div className="inline-flex items-center gap-2 hover:text-primary transition-colors">
                                 Rating
                                 {renderSortIndicator("rating")}
@@ -635,7 +635,7 @@ export default function Home() {
                               <tr
                                 key={build.id}
                                 onClick={() => handleBuildClick(build.id)}
-                                className="hover:bg-muted/40 cursor-pointer transition-all duration-300"
+                                className="hover:bg-muted/40 dark:bg-muted dark:hover:bg-interactive-hover cursor-pointer transition-all duration-300"
                               >
                                 <td className="px-4 py-3 text-center">
                                   <TooltipIcon
@@ -772,7 +772,7 @@ function BuildCard({
   return (
     <div
       onClick={() => onBuildClick(build.id)}
-      className="bg-background rounded-default shadow-default hover:shadow-hover hover:scale-[1.01] transition-all duration-300 overflow-hidden cursor-pointer h-80 flex flex-col"
+      className="bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover hover:scale-[1.01] transition-all duration-300 overflow-hidden cursor-pointer h-80 flex flex-col"
     >
       {/* Top Section - Full Width with Civ, Title, Author, Heart */}
       <div className="p-5 pb-0">

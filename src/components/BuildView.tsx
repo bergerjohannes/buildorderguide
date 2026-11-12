@@ -186,7 +186,7 @@ const ResourceItem = ({
 }) => {
   return (
     <div className="flex items-center space-x-2 sm:space-x-3">
-      <div className="bg-muted px-2 py-1 rounded-default min-w-14 sm:min-w-16 flex items-center justify-center space-x-1">
+      <div className="bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 px-2 py-1 rounded-default min-w-14 sm:min-w-16 flex items-center justify-center space-x-1">
         <ResourceIcon resource={resource} width={20} height={20} />
         <span className="text-foreground font-medium text-xs sm:text-sm">
           {count}
@@ -428,8 +428,8 @@ const ViewToggle = ({
           onClick={() => onToggle("steps")}
           className={`px-4 py-2 rounded-default text-sm font-medium transition-all ${
             viewMode === "steps"
-              ? "bg-background text-foreground shadow-default"
-              : "text-foreground/70 hover:text-foreground"
+              ? "bg-background text-foreground shadow-default dark:bg-interactive-hover"
+              : "text-foreground/70 hover:text-foreground dark:bg-muted dark:hover:bg-interactive-hover"
           }`}
         >
           Steps
@@ -438,8 +438,8 @@ const ViewToggle = ({
           onClick={() => onToggle("checkpoints")}
           className={`px-4 py-2 rounded-default text-sm font-medium transition-all ${
             viewMode === "checkpoints"
-              ? "bg-background text-foreground shadow-default"
-              : "text-foreground/70 hover:text-foreground"
+              ? "bg-background text-foreground shadow-default dark:bg-interactive-hover"
+              : "text-foreground/70 hover:text-foreground dark:bg-muted dark:hover:bg-interactive-hover"
           }`}
         >
           Checkpoints
