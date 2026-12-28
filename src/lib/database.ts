@@ -12,6 +12,7 @@ import {
   deleteDoc,
   arrayUnion,
   arrayRemove,
+  DocumentSnapshot,
 } from "firebase/firestore";
 import { ref, listAll, getDownloadURL } from "firebase/storage";
 import { Build } from "@/types/build";
@@ -222,6 +223,14 @@ function createDefaultBuildSteps(): BuildOrderStep[] {
   ) as BuildOrderStep[];
 }
 
+function toBuild(snapshot: DocumentSnapshot): Build {
+  return { ...(snapshot.data() as Build), id: snapshot.id };
+}
+
+function isPubliclyVisible(build: Build): boolean {
+  return build.status === "published" || build.status === "changed";
+}
+
 interface User {
   uid: string;
 }
@@ -248,9 +257,7 @@ class DatabaseService {
     const querySnapshot = await getDocs(q);
     const data: Build[] = [];
     querySnapshot.forEach((doc) => {
-      const build = doc.data() as Build;
-      build.id = doc.id;
-      data.push(build);
+      data.push(toBuild(doc));
     });
     return data;
   }
@@ -260,9 +267,8 @@ class DatabaseService {
     const docSnap = await getDoc(docRef);
 
     if (docSnap.exists()) {
-      const build = docSnap.data() as Build;
-      build.id = docSnap.id;
-      if (build.status === "published" || build.status === "changed") {
+      const build = toBuild(docSnap);
+      if (isPubliclyVisible(build)) {
         return build;
       } else {
         throw new Error(`Build with id ${id} is not published`);
@@ -366,9 +372,7 @@ class DatabaseService {
     const querySnapshot = await getDocs(q);
     const data: Build[] = [];
     querySnapshot.forEach((doc) => {
-      const build = doc.data() as Build;
-      build.id = doc.id;
-      data.push(build);
+      data.push(toBuild(doc));
     });
     return data;
   }
@@ -378,9 +382,7 @@ class DatabaseService {
     const docSnap = await getDoc(docRef);
 
     if (docSnap.exists()) {
-      const build = docSnap.data() as Build;
-      build.id = docSnap.id;
-      return build;
+      return toBuild(docSnap);
     } else {
       throw new Error(`No build with id ${id}`);
     }
@@ -411,19 +413,18 @@ class DatabaseService {
   }
 
   static async deleteBuildWithId(id: string): Promise<void> {
-    // Delete from both collections
+    // Delete the published version first, so a failure never leaves a public
+    // build behind that its owner can no longer manage
+    const publishedRef = doc(store, "published-builds", id);
+    const publishedSnap = await getDoc(publishedRef);
+    if (publishedSnap.exists()) {
+      await deleteDoc(publishedRef);
+    }
+
     const draftRef = doc(store, "builds", id);
     await deleteDoc(draftRef).catch((error) => {
       throw new Error(`Error deleting draft build with id ${id}: ${error}`);
     });
-
-    // Try to delete from published-builds (may not exist)
-    try {
-      const publishedRef = doc(store, "published-builds", id);
-      await deleteDoc(publishedRef);
-    } catch {
-      // Ignore error if published version doesn't exist
-    }
   }
 
   static async loadPublishedVersionOfBuild(id: string): Promise<Build | null> {
@@ -431,12 +432,11 @@ class DatabaseService {
       const docRef = doc(store, "published-builds", id);
       const docSnap = await getDoc(docRef);
 
-      if (docSnap.exists()) {
-        const build = docSnap.data() as Build;
-        build.id = docSnap.id;
-        return build;
-      }
-      return null;
+      if (!docSnap.exists()) return null;
+
+      // Older documents can live in this collection without being published
+      const build = toBuild(docSnap);
+      return isPubliclyVisible(build) ? build : null;
     } catch {
       return null;
     }

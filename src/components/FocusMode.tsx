@@ -324,6 +324,7 @@ export default function FocusMode({ build }: FocusModeProps) {
                   canGoPrev && setStepIndex((prev) => Math.max(prev - 1, 0))
                 }
                 disabled={!canGoPrev}
+                aria-label="Previous step"
                 className={`h-10 w-10 rounded-md font-bold text-lg transition-colors ${canGoPrev
                   ? "bg-foreground text-background hover:brightness-95 dark:bg-muted dark:text-foreground dark:hover:bg-interactive-hover"
                   : "bg-muted text-foreground/40 cursor-not-allowed"
@@ -342,6 +343,7 @@ export default function FocusMode({ build }: FocusModeProps) {
                   )
                 }
                 disabled={!canGoNext}
+                aria-label="Next step"
                 className={`h-10 w-10 rounded-md font-bold text-lg transition-colors ${canGoNext
                   ? "bg-foreground text-background hover:brightness-95 dark:bg-muted dark:text-foreground dark:hover:bg-interactive-hover"
                   : "bg-muted text-foreground/40 cursor-not-allowed"

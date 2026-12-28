@@ -103,9 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const timeoutId: NodeJS.Timeout = setTimeout(() => {
       console.warn('Auth initialization timeout - stopping loading state');
       setLoading(false);
-      if (!currentUser && !error) {
-        setError('Authentication service is taking too long to respond');
-      }
+      setError('Authentication service is taking too long to respond');
     }, 10000);
 
     const unsubscribe = onAuthStateChanged(
@@ -132,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       clearTimeout(timeoutId);
     };
-  }, [currentUser, error]);
+  }, []);
 
   const value = {
     currentUser,

@@ -1,5 +1,8 @@
 import { Build } from "@/types/build";
 import { BuildOrderStep } from "@/types/buildFormat";
+import { getAgeLabel, getBuildingLabel, getTechnologyLabel, getUnitLabel } from "@/lib/gameConstants";
+import { pluralize } from "@/lib/pluralization";
+import { convertTaskToReadableText } from "@/lib/stepParser";
 
 /** Get the images conversion dictionary.
  * 
@@ -373,9 +376,9 @@ function getImagesDictionary(): Record<string, string> {
     };
 }
 
-/** Convert JSON string to text output.
+/** Convert text with HTML entities to plain text.
  *
- * @param input    JSON string input to convert
+ * @param input    text to convert
  *
  * @returns    converted text content
  */
@@ -596,31 +599,32 @@ const isIdenticalResources = (resourcesA: Record<string, number>, resourcesB: Re
         (resourcesA.builder === resourcesB.builder);
 }
 
-// Helper to get text representation of a step
+// Helper to get text representation of a step. Uses the readable names, as these
+// are the ones the images dictionary can match.
 const getStepText = (step: BuildOrderStep): string => {
     switch (step.type) {
         case "newVillagers":
-            return `Create ${step.count} villagers on ${step.task}`;
+            return `Create ${step.count} ${pluralize("villager", step.count)} on ${convertTaskToReadableText(step.task)}`;
         case "moveVillagers":
-            return `Move ${step.count} villagers from ${step.from} to ${step.to}`;
+            return `Move ${step.count} ${pluralize("villager", step.count)} from ${convertTaskToReadableText(step.from)} to ${convertTaskToReadableText(step.to)}`;
         case "lure":
             return `Lure ${step.count} ${step.animal}`;
         case "research":
-            return `Research ${step.tech.join(", ")}`;
+            return `Research ${step.tech.map(getTechnologyLabel).join(" + ")}`;
         case "ageUp":
-            return `Click up to ${step.age}`;
+            return `Click up to ${getAgeLabel(step.age)}`;
         case "newAge":
-            return `Reach ${step.age}`;
+            return `Reach ${getAgeLabel(step.age)}`;
         case "build":
-            return `Build ${step.buildings.map(b => `${b.count} ${b.type}`).join(", ")}`;
+            return `Build ${step.buildings.map(b => `${b.count} ${getBuildingLabel(b.type)}`).join(" + ")}`;
         case "custom":
             return step.text;
         case "trade":
             return `${step.action === 'buy' ? 'Buy' : 'Sell'} ${step.count} ${step.resource}`;
         case "trainUnit":
-            return `Train ${step.count} ${step.unit}`;
+            return `Train ${step.count} ${getUnitLabel(step.unit)}`;
         case "collectGold":
-            return `Collect ${step.count} gold with ${step.task}`;
+            return convertTaskToReadableText(step.task);
         case "decision":
             return `Decision: ${step.text}`;
         default:
@@ -639,7 +643,7 @@ export const exportForRTSOverlay = async (build: Build): Promise<void> => {
 
     // start JSON Obj
     const jsonObj: Record<string, unknown> = {
-        name: getElemSafe(build as unknown as Record<string, unknown>, 'title', 'Unkown title'),
+        name: getElemSafe(build as unknown as Record<string, unknown>, 'title', 'Unknown title'),
         civilization: getElemSafe(build as unknown as Record<string, unknown>, 'civilization', 'Any'),
         author: getElemSafe(build as unknown as Record<string, unknown>, 'author', 'Build Order Guide'),
         source: getElemSafe(build as unknown as Record<string, unknown>, 'source', 'https://buildorderguide.com'),
@@ -793,11 +797,12 @@ export const exportForRTSOverlay = async (build: Build): Promise<void> => {
         newAgeFlag = false;
     }
 
-    const str = JSON.stringify(jsonObj, null, 4); // JSON to output string
+    // JSON to output string, decoding each text on its own so the JSON stays valid
+    const str = JSON.stringify(jsonObj, (_key, value) => typeof value === 'string' ? htmlDecode(value) : value, 4);
 
     // save to clipboard
     try {
-        await navigator.clipboard.writeText(htmlDecode(str));
+        await navigator.clipboard.writeText(str);
     } catch (err) {
         console.error('Could not copy text: ', err);
         throw err;

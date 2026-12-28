@@ -3,30 +3,9 @@
  */
 
 const IRREGULAR_PLURALS: Record<string, string> = {
-  // Units ending in -man
-  Spearman: "Spearmen",
-  Militiaman: "Militiamen",
-  Longbowman: "Longbowmen",
-  "Jian Swordsman": "Jian Swordsmen",
-  "Urumi Swordsman": "Urumi Swordsmen",
-  "Throwing Axeman": "Throwing Axemen",
-  "Genoese Crossbowman": "Genoese Crossbowmen",
-
-  // Compound units
   "Man-at-Arms": "Men-at-Arms",
-
-  // Units that don't change in plural
-  Militia: "Militia",
-
-  // Buildings ending in -s (already plural-looking)
   Barracks: "Barracks",
-
-  // Buildings with irregular plurals
-  "Fortified Church": "Fortified Churches",
-
-  // Buildings that are always plural or don't change
-  Wall: "Walls",
-  Gate: "Gates",
+  Leitis: "Leitis",
 };
 
 /**
@@ -40,6 +19,16 @@ export function pluralize(name: string, count: number = 2): string {
   // Check for irregular plurals first
   if (name in IRREGULAR_PLURALS) {
     return IRREGULAR_PLURALS[name];
+  }
+
+  // Collective names stay the same, e.g. "Light Cavalry" or "Flemish Militia"
+  if (/(Cavalry|Militia)$/.test(name)) {
+    return name;
+  }
+
+  // Units ending in -man, e.g. "Crossbowman" or "Long Swordsman"
+  if (/man$/.test(name)) {
+    return name.replace(/man$/, "men");
   }
 
   // Words ending in 's', 'x', 'z', 'ch', 'sh' typically add 'es'

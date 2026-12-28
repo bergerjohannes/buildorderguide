@@ -23,6 +23,11 @@ import ExportButton from "@/components/ExportButton";
 import RatingModal from "@/components/RatingModal";
 import FavoriteButton from "@/components/FavoriteButton";
 
+// The source is free text, so it can also be something like "YouTube"
+function isWebUrl(source?: string): boolean {
+  return /^https?:\/\//i.test(source ?? "");
+}
+
 // Loading Component
 const LoadingView = () => (
   <div className="min-h-screen bg-background">
@@ -82,7 +87,7 @@ const BuildHeader = ({
 
       {/* Author and source */}
       <p className="text-sm text-foreground -mt-4 mb-4">
-        {build.source ? (
+        {isWebUrl(build.source) ? (
           <a
             href={build.source}
             target="_blank"
@@ -92,7 +97,10 @@ const BuildHeader = ({
             {build.author || "??"}
           </a>
         ) : (
-          build.author || "??"
+          <>
+            {build.author || "??"}
+            {build.source && ` (Source: ${build.source})`}
+          </>
         )}
       </p>
 
@@ -215,7 +223,7 @@ export default function BuildDetailPage() {
       } else {
         setFavorites([]);
       }
-    } catch (error) {
+    } catch {
       // User profile doesn't exist yet - this is normal for new users
       setFavorites([]);
     }
@@ -239,6 +247,15 @@ export default function BuildDetailPage() {
       setError("Failed to load build");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Picks up the new average rating without replacing the page with a spinner
+  const refreshBuild = async (buildId: string) => {
+    try {
+      setBuild(await DatabaseService.loadPublishedBuildWithId(buildId));
+    } catch (error) {
+      console.error("Failed to refresh build:", error);
     }
   };
 
@@ -273,9 +290,8 @@ export default function BuildDetailPage() {
       );
       setUserRating(rating);
 
-      // Reload build to get updated average rating
-      await loadBuild(build.id);
-    } catch (error) {
+      await refreshBuild(build.id);
+    } catch {
       setErrorModal({ isOpen: true, message: "Failed to submit rating. Please try again." });
     } finally {
       setSubmittingRating(false);
@@ -311,7 +327,7 @@ export default function BuildDetailPage() {
           uid: currentUser.uid,
         });
       }
-    } catch (error) {
+    } catch {
       // Show user-friendly error message
       setErrorModal({ isOpen: true, message: "Failed to update favorites. Please try again." });
       // Revert the local state change on error

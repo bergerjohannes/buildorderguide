@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Button from "./Button";
 import InteractiveRating from "./InteractiveRating";
 
@@ -20,12 +20,6 @@ export default function RatingModal({
   submitting,
 }: RatingModalProps) {
   const [selectedRating, setSelectedRating] = useState<number>(userRating || 0);
-
-  useEffect(() => {
-    if (isOpen) {
-      setSelectedRating(userRating || 0);
-    }
-  }, [isOpen, userRating]);
 
   if (!isOpen) return null;
 

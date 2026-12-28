@@ -91,12 +91,3 @@ export function getVillagerDifference(
   
   return null;
 }
-
-// Legacy function compatibility - now only works with new format
-export function calculateVillagerCount(
-  _checkpoints: Build["checkpoints"],
-  _targetType: string,
-  _fallbackType: string
-): number | null {
-  return null; // Legacy format no longer supported
-}

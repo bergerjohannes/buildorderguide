@@ -12,12 +12,12 @@ import VillagerCounts from "@/components/VillagerCounts";
 import { useAuth } from "@/contexts/AuthContext";
 import DatabaseService from "@/lib/database";
 import { Build } from "@/types/build";
-import { getBuildStatusLabel, normalizeBuildStatus } from "@/lib/buildStatus";
+import { getBuildStatusLabel } from "@/lib/buildStatus";
 import { OFFICIAL_PUBLISHER_ID } from "@/lib/constants";
 
 export default function BuilderPage() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, loading: isAuthLoading } = useAuth();
   const [builds, setBuilds] = useState<Build[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
@@ -60,6 +60,17 @@ export default function BuilderPage() {
       loadBuilds();
     }
   }, [currentUser?.uid, loadBuilds]);
+
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navigation />
+        <div className="flex justify-center py-12">
+          <LoadingSpinner />
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (
@@ -185,7 +196,6 @@ export default function BuilderPage() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {builds.map((build) => {
-                const normalizedStatus = normalizeBuildStatus(build.status);
                 const statusClasses = "bg-foreground text-background";
                 const statusText = getBuildStatusLabel(build.status);
                 const description = build.description

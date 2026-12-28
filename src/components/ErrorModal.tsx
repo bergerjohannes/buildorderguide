@@ -33,7 +33,7 @@ export default function ErrorModal({
             {title}
           </h3>
 
-          <p className="text-foreground/80 mb-6 text-center text-pretty">
+          <p className="text-foreground/80 mb-6 text-center text-pretty whitespace-pre-line max-h-[60vh] overflow-y-auto">
             {message}
           </p>
 

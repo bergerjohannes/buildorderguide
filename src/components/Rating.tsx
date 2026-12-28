@@ -13,7 +13,7 @@ export default function Rating({ rating, size = "medium" }: RatingProps) {
   };
 
   const starSize = sizeClasses[size];
-  const actualRating = rating || 0;
+  const actualRating = Math.round(rating || 0);
   const hasNoRating = !rating;
 
   return (

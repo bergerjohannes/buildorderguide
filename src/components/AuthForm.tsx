@@ -42,6 +42,22 @@ function getAuthErrorMessage(errorCode: string): string {
   }
 }
 
+// Only allow redirects to our own pages. Parsing the URL also catches values like
+// "//evil.com" that look like a path but lead to another site.
+function getSafeRedirectUrl(redirect: string | null): string {
+  const defaultUrl = '/profile';
+  if (!redirect?.startsWith('/')) return defaultUrl;
+
+  try {
+    const base = 'https://internal.invalid';
+    const url = new URL(redirect, base);
+    if (url.origin !== base || url.pathname.startsWith('//')) return defaultUrl;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return defaultUrl;
+  }
+}
+
 interface AuthFormProps {
   mode: "login" | "register" | "reset";
 }
@@ -84,7 +100,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const { login, register, resetPassword, currentUser } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get('redirect') || '/profile';
+  const redirectUrl = getSafeRedirectUrl(searchParams.get('redirect'));
   const isLogin = mode === "login";
   const isReset = mode === "reset";
 
@@ -160,7 +176,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
       }));
 
       const action = isLogin ? 'login' : isReset ? 'password reset' : 'registration';
-      console.log(`Attempting ${action} for email: ${state.email}`);
+      console.log(`Attempting ${action}...`);
 
       if (isLogin) {
         await login(state.email, state.password);
@@ -288,8 +304,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
         </div>
 
         {state.type === "error" && (
-          <div className="rounded-default bg-cancel p-4">
-            <div className="text-sm text-cancel text-pretty">{state.error}</div>
+          <div className="rounded-default border border-cancel/40 bg-cancel/10 p-4">
+            <div className="text-sm text-foreground text-pretty">{state.error}</div>
           </div>
         )}
 

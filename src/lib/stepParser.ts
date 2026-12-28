@@ -184,30 +184,6 @@ function smartCapitalize(word: string, isFirstWord: boolean = false): string {
   return word.toLowerCase();
 }
 
-function formatBuildingName(building: string): string {
-  // Handle special building names
-  const buildingMap: { [key: string]: string } = {
-    'barracks': 'Barracks',
-    'archeryrange': 'Archery Range', 
-    'range': 'Archery Range',
-    'stable': 'Stable',
-    'market': 'Market',
-    'blacksmith': 'Blacksmith',
-    'mill': 'Mill',
-    'lumbercamp': 'Lumber Camp',
-    'miningcamp': 'Mining Camp',
-    'dock': 'Dock',
-    'monastery': 'Monastery',
-    'university': 'University',
-    'castle': 'Castle',
-    'towncenter': 'Town Center',
-    'house': 'House',
-    'farm': 'Farm'
-  };
-  
-  return buildingMap[building.toLowerCase()] || capitalizeWord(building);
-}
-
 export function formatStepDescription(step: BuildOrderStep): string {
   switch (step.type) {
     default:

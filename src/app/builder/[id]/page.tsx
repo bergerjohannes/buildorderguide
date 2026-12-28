@@ -15,7 +15,7 @@ import BuildView from "@/components/BuildView";
 import { useAuth } from "@/contexts/AuthContext";
 import DatabaseService from "@/lib/database";
 import { Build } from "@/types/build";
-import { BuildOrderStep, Resources, Building } from "@/types/buildFormat";
+import { BuildOrderStep, LureStep, Resources, Building } from "@/types/buildFormat";
 import { getAttributeOptions, translateAttribute } from "@/lib/attributes";
 import civData from "@/data/civData.json";
 import {
@@ -184,9 +184,6 @@ const MOVE_VILLAGER_ALLOWED_BUILDINGS = [
   "muleCart",
   "townCenter",
 ] as const;
-const SORTED_MOVE_VILLAGER_ALLOWED_BUILDINGS = [
-  ...MOVE_VILLAGER_ALLOWED_BUILDINGS,
-].sort((a, b) => getBuildingLabel(a).localeCompare(getBuildingLabel(b)));
 
 function isMoveVillagerBuildingAllowed(
   building: string,
@@ -434,7 +431,7 @@ const createDefaultStep = (type: StepType): BuildOrderStep => {
     case "moveVillagers":
       return {
         type,
-        from: "food",
+        from: DEFAULT_NEW_VILLAGER_TASK,
         to: "wood",
         count: 1,
         resources: baseResources,
@@ -515,6 +512,11 @@ const ensureBuildSteps = (build: Build): Build => ({
   ...build,
   build: build.build ? recalculateStepResources(build.build) : [],
 });
+
+// New lure steps push deer, but the default build and older ones also lure boar
+function isBoarLure(step: LureStep): boolean {
+  return (step.animal || "").toLowerCase() === "boar";
+}
 
 function applyStepToResources(
   step: BuildOrderStep,
@@ -726,7 +728,7 @@ function StepTokenButton({
 export default function BuilderEditorPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, loading: isAuthLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [selectedBuild, setSelectedBuild] = useState<Build | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -744,7 +746,6 @@ export default function BuilderEditorPage() {
     isOpen: false,
     message: "",
   });
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const normalizedSelectedBuildStatus = selectedBuild
     ? normalizeBuildStatus(selectedBuild.status)
     : null;
@@ -863,7 +864,7 @@ export default function BuilderEditorPage() {
             return;
           }
           matchingBuild = fallback;
-        } catch (fallbackError) {
+        } catch {
           setSelectedBuild(null);
           setOriginalBuild(null);
           setLoadError("Build not found or you do not have access to it.");
@@ -890,7 +891,7 @@ export default function BuilderEditorPage() {
       // Load published version if it exists
       const published = await DatabaseService.loadPublishedVersionOfBuild(id);
       setPublishedBuild(published ? ensureBuildSteps(published) : null);
-    } catch (error) {
+    } catch {
       setLoadError("Failed to load build. Please try again.");
     } finally {
       setLoading(false);
@@ -933,7 +934,7 @@ export default function BuilderEditorPage() {
     };
   }, [hasUnsavedChanges]);
 
-  const saveBuild = async (build: Build): Promise<boolean> => {
+  const saveBuild = async (build: Build): Promise<Build | null> => {
     const sanitizedBuild = normalizeBuildTextContent(build);
     try {
       // Check if there's a published version and if draft differs from it
@@ -942,11 +943,11 @@ export default function BuilderEditorPage() {
         const draftCopy = JSON.parse(JSON.stringify(sanitizedBuild));
         const publishedCopy = JSON.parse(JSON.stringify(publishedBuild));
 
-        // Remove status field for comparison
-        delete draftCopy.status;
-        delete publishedCopy.status;
-        delete draftCopy.updatedAt;
-        delete publishedCopy.updatedAt;
+        // Ignore fields that differ without the author changing anything
+        for (const field of ["status", "updatedAt", "avg_rating", "number_of_ratings"]) {
+          delete draftCopy[field];
+          delete publishedCopy[field];
+        }
 
         const hasChanges = JSON.stringify(draftCopy) !== JSON.stringify(publishedCopy);
         status = hasChanges ? "changed" : "published";
@@ -957,10 +958,11 @@ export default function BuilderEditorPage() {
       setSelectedBuild(normalized);
       setOriginalBuild(JSON.parse(JSON.stringify(normalized)));
       setHasUnsavedChanges(false);
-      return true;
+      return normalized;
     } catch (error) {
+      console.error("Failed to save build:", error);
       setErrorModal({ isOpen: true, message: "Failed to save build. Please try again." });
-      return false;
+      return null;
     }
   };
 
@@ -1048,17 +1050,14 @@ export default function BuilderEditorPage() {
     }
 
     // Save first before validating and publishing
-    const saveSuccess = await saveBuild(selectedBuild);
-    if (!saveSuccess) {
+    const savedBuild = await saveBuild(selectedBuild);
+    if (!savedBuild) {
       // Error already shown by saveBuild
       return;
     }
 
-    // Get the updated build after save (it may have been normalized)
-    const buildToValidate = selectedBuild;
-
     // Validate after saving
-    const validationErrors = validateBuildForPublish(buildToValidate);
+    const validationErrors = validateBuildForPublish(savedBuild);
     if (validationErrors.length > 0) {
       setErrorModal({
         isOpen: true,
@@ -1072,11 +1071,10 @@ export default function BuilderEditorPage() {
     // Now publish
     try {
       await DatabaseService.publishBuildWithId(buildId);
-      const updatedBuild = selectedBuild ? { ...selectedBuild, status: "published" } : null;
-      const normalizedUpdatedBuild = updatedBuild ? ensureBuildSteps(updatedBuild) : null;
-      setSelectedBuild(normalizedUpdatedBuild);
-      setOriginalBuild(normalizedUpdatedBuild ? JSON.parse(JSON.stringify(normalizedUpdatedBuild)) : null);
-      setPublishedBuild(normalizedUpdatedBuild ? JSON.parse(JSON.stringify(normalizedUpdatedBuild)) : null);
+      const updatedBuild = { ...savedBuild, status: "published" };
+      setSelectedBuild(updatedBuild);
+      setOriginalBuild(JSON.parse(JSON.stringify(updatedBuild)));
+      setPublishedBuild(JSON.parse(JSON.stringify(updatedBuild)));
       setHasUnsavedChanges(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Failed to publish build";
@@ -1087,25 +1085,14 @@ export default function BuilderEditorPage() {
   const unpublishBuild = async (buildId: string) => {
     try {
       await DatabaseService.unpublishBuildWithId(buildId);
-      const updatedBuild = selectedBuild ? { ...selectedBuild, status: "draft" } : null;
-      setSelectedBuild(updatedBuild);
-      setOriginalBuild(updatedBuild ? JSON.parse(JSON.stringify(updatedBuild)) : null);
+      // Only the status was saved, so any unsaved edits stay marked as unsaved
+      setSelectedBuild((prev) => (prev ? { ...prev, status: "draft" } : null));
+      setOriginalBuild((prev) => (prev ? { ...prev, status: "draft" } : null));
       setPublishedBuild(null);
-      setHasUnsavedChanges(false);
-    } catch (error) {
+    } catch {
       setErrorModal({ isOpen: true, message: "Failed to unpublish build. Please try again." });
     }
   };
-
-  // Update validation errors when build changes
-  useEffect(() => {
-    if (selectedBuild) {
-      const errors = validateBuildForPublish(selectedBuild);
-      setValidationErrors(errors);
-    } else {
-      setValidationErrors([]);
-    }
-  }, [selectedBuild, validateBuildForPublish]);
 
   const handleDeleteBuild = (buildId: string) => {
     setBuildToDelete(buildId);
@@ -1124,8 +1111,9 @@ export default function BuilderEditorPage() {
         setHasUnsavedChanges(false);
         router.replace("/builder");
       }
-    } catch {
-      // Error handled by UI state
+    } catch (error) {
+      console.error("Failed to delete build:", error);
+      setErrorModal({ isOpen: true, message: "Failed to delete build. Please try again." });
     } finally {
       setShowDeleteConfirm(false);
       setBuildToDelete(null);
@@ -1298,6 +1286,17 @@ export default function BuilderEditorPage() {
     focusedDecisionIndex,
     handleDecisionFocusChange
   );
+
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navigation />
+        <div className="flex justify-center py-12">
+          <LoadingSpinner />
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (
@@ -1576,7 +1575,7 @@ export default function BuilderEditorPage() {
                       if (!imageName) {
                         updateBuild({
                           ...selectedBuild,
-                          imageURL: undefined,
+                          imageURL: "",
                         });
                         return;
                       }
@@ -1592,7 +1591,7 @@ export default function BuilderEditorPage() {
                       } catch {
                         updateBuild({
                           ...selectedBuild,
-                          imageURL: undefined,
+                          imageURL: "",
                         });
                       }
                     }}
@@ -1815,6 +1814,10 @@ const StepEditor = React.memo(function StepEditor({
     }
 
     const typedStep = step as Extract<BuildOrderStep, { type: "lure" }>;
+    if (isBoarLure(typedStep)) {
+      return;
+    }
+
     const sanitizedCount = Math.min(
       5,
       Math.max(1, Number(typedStep.count) || 1)
@@ -2521,6 +2524,14 @@ const StepEditor = React.memo(function StepEditor({
       }
       case "lure": {
         const typedStep = step as Extract<BuildOrderStep, { type: "lure" }>;
+        if (isBoarLure(typedStep)) {
+          return (
+            <SentenceContainer>
+              <StepActionLabel text="Lure boar with villager under TC" />
+            </SentenceContainer>
+          );
+        }
+
         const countOptions = ["1", "2", "3", "4", "5"] as const;
         const countStr = String(typedStep.count || 1);
         const selectedCount = (countOptions as readonly string[]).includes(countStr)
@@ -3295,10 +3306,12 @@ function useGroupedStepElements(
     [selectedBuild, deleteStep]
   );
 
-  return React.useMemo(() => {
-    if (!selectedBuild?.build) return [];
+  const steps = selectedBuild?.build;
+  const civilization = selectedBuild?.civilization;
 
-    const steps = selectedBuild.build;
+  return React.useMemo(() => {
+    if (!steps) return [];
+
     const totalSteps = steps.length;
     const groupedElements: React.ReactNode[] = [];
 
@@ -3323,7 +3336,7 @@ function useGroupedStepElements(
               step={step}
               index={i}
               totalSteps={totalSteps}
-              civilization={selectedBuild.civilization}
+              civilization={civilization}
               onUpdate={handleStepUpdate}
               onDelete={handleStepDelete}
               onReorder={moveStep}
@@ -3347,7 +3360,7 @@ function useGroupedStepElements(
                         step={branchStep}
                         index={branchIndex}
                         totalSteps={totalSteps}
-                        civilization={selectedBuild.civilization}
+                        civilization={civilization}
                         onUpdate={handleStepUpdate}
                         onDelete={handleStepDelete}
                         onReorder={moveStep}
@@ -3373,7 +3386,7 @@ function useGroupedStepElements(
               step={step}
               index={i}
               totalSteps={totalSteps}
-              civilization={selectedBuild.civilization}
+              civilization={civilization}
               onUpdate={handleStepUpdate}
               onDelete={handleStepDelete}
               onReorder={moveStep}
@@ -3390,8 +3403,8 @@ function useGroupedStepElements(
 
     return groupedElements;
   }, [
-    selectedBuild?.build,
-    selectedBuild?.civilization,
+    steps,
+    civilization,
     handleStepUpdate,
     handleStepDelete,
     moveStep,

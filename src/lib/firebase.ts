@@ -1,7 +1,7 @@
 import { initializeApp, FirebaseApp } from "firebase/app";
 import { getAnalytics, isSupported } from "firebase/analytics";
 import { getAuth, Auth } from "firebase/auth";
-import { getFirestore, Firestore } from "firebase/firestore";
+import { initializeFirestore, Firestore } from "firebase/firestore";
 import { getStorage, FirebaseStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -14,14 +14,6 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
-
-// Log Firebase configuration for debugging
-console.log('Firebase Config:', {
-  apiKey: firebaseConfig.apiKey ? `${firebaseConfig.apiKey.substring(0, 10)}...` : 'missing',
-  authDomain: firebaseConfig.authDomain || 'missing',
-  projectId: firebaseConfig.projectId || 'missing',
-  storageBucket: firebaseConfig.storageBucket || 'missing',
-});
 
 let app: FirebaseApp;
 let auth: Auth;
@@ -36,7 +28,8 @@ try {
   auth = getAuth(app);
   console.log('Firebase Auth initialized successfully');
 
-  store = getFirestore(app);
+  // Optional fields that are unset are undefined, which Firestore rejects by default
+  store = initializeFirestore(app, { ignoreUndefinedProperties: true });
   console.log('Firestore initialized successfully');
 
   storage = getStorage(app);

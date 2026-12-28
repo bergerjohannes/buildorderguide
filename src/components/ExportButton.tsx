@@ -54,7 +54,7 @@ export default function ExportButton({
       </Button>
 
       {showSuccess && (
-        <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 px-3 py-1 bg-primary text-primary-foreground text-xs rounded shadow-lg whitespace-nowrap z-50 animate-in fade-in slide-in-from-top-1">
+        <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 px-3 py-1 bg-primary text-background text-xs rounded shadow-lg whitespace-nowrap z-50 animate-in fade-in slide-in-from-top-1">
           Copied to clipboard!
         </div>
       )}

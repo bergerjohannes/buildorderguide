@@ -121,21 +121,24 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     steps: BuildOrderStep[]
   ): AlternativePath[] => {
     const alternatives: AlternativePath[] = [];
+    const firstDecisionIndex = steps.findIndex(
+      (step) => step.type === "decision"
+    );
+    const stepsBeforeFirstDecision = steps.slice(0, firstDecisionIndex);
+    const ageAtFirstDecision = getCurrentAge(stepsBeforeFirstDecision);
+
+    if (stepsBeforeFirstDecision.length > 0) {
+      alternatives.push({ sections: groupStepsByAge(stepsBeforeFirstDecision) });
+    }
+
     let currentSteps: BuildOrderStep[] = [];
     let currentDecisionText: string | undefined = undefined;
-    let stepsBeforeFirstDecision: BuildOrderStep[] = [];
 
-    steps.forEach((step) => {
+    steps.slice(firstDecisionIndex).forEach((step) => {
       if (step.type === "decision") {
-        // If this is the first decision, save steps before it
-        if (alternatives.length === 0 && currentSteps.length > 0) {
-          stepsBeforeFirstDecision = [...currentSteps];
-        }
-
         // If we have accumulated steps, create an alternative from them
         if (currentSteps.length > 0) {
-          const currentAge = getCurrentAge(stepsBeforeFirstDecision);
-          const sections = groupStepsByAge(currentSteps, currentAge);
+          const sections = groupStepsByAge(currentSteps, ageAtFirstDecision);
           alternatives.push({
             decisionText: currentDecisionText,
             sections: sections,
@@ -153,8 +156,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
 
     // Add any remaining steps as the final alternative
     if (currentSteps.length > 0) {
-      const currentAge = getCurrentAge(stepsBeforeFirstDecision);
-      const sections = groupStepsByAge(currentSteps, currentAge);
+      const sections = groupStepsByAge(currentSteps, ageAtFirstDecision);
       alternatives.push({
         decisionText: currentDecisionText,
         sections: sections,
@@ -214,32 +216,17 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     };
   };
 
-  // Calculate villager counts for each step
-  const calculateVillagerCount = (
-    steps: BuildOrderStep[],
-    stepIndex: number
-  ): number => {
-    if (stepIndex < 0) return 3;
-
-    const currentStep = steps[stepIndex];
-    if (!currentStep || !currentStep.resources) return 3;
-
-    // Sum up all villagers from resources (food, wood, gold, stone, build)
-    const totalVillagers =
-      currentStep.resources.food +
-      currentStep.resources.wood +
-      currentStep.resources.gold +
-      currentStep.resources.stone +
-      currentStep.resources.build;
-
-    return totalVillagers;
-  };
+  const calculateVillagerCount = ({ resources }: BuildOrderStep): number =>
+    resources.food +
+    resources.wood +
+    resources.gold +
+    resources.stone +
+    resources.build;
 
   // Render function for age sections (each section becomes its own table)
   const renderAgeSection = (
     section: AgeSection,
     sectionIndex: number,
-    globalStepIndex: { current: number },
     previousStep: { current: BuildOrderStep | null }
   ) => (
     <div key={sectionIndex} className="bg-background rounded-default shadow-default overflow-hidden overflow-x-auto">
@@ -369,10 +356,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
         </thead>
         <tbody>
           {section.steps.map((step, stepIndex) => {
-            const currentVillagerCount = calculateVillagerCount(
-              build.build!,
-              globalStepIndex.current
-            );
+            const currentVillagerCount = calculateVillagerCount(step);
             const resourceVisibility = getResourceVisibility(
               step,
               previousStep.current
@@ -388,7 +372,6 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
               />
             );
             previousStep.current = step;
-            globalStepIndex.current++;
             return component;
           })}
         </tbody>
@@ -412,13 +395,11 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
             {/* Alternative Content */}
             <div className="space-y-6">
               {(() => {
-                const globalStepIndex = { current: 0 };
                 const previousStep = { current: null as BuildOrderStep | null };
                 return alternative.sections.map((section, sectionIndex) =>
                   renderAgeSection(
                     section,
                     sectionIndex,
-                    globalStepIndex,
                     previousStep
                   )
                 );
@@ -433,13 +414,11 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     return (
       <div className="space-y-6">
         {(() => {
-          const globalStepIndex = { current: 0 };
           const previousStep = { current: null as BuildOrderStep | null };
           return ageSections!.map((section, sectionIndex) =>
             renderAgeSection(
               section,
               sectionIndex,
-              globalStepIndex,
               previousStep
             )
           );

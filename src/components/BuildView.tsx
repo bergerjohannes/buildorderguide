@@ -6,7 +6,12 @@ import EmptyState from "@/components/EmptyState";
 import BuildDisplay from "@/components/BuildDisplay";
 import AlternativeCheckpointDisplay from "@/components/AlternativeCheckpointDisplay";
 import ResourceIcon from "@/components/ResourceIcon";
-import { Build, Checkpoint, VillagerDistribution } from "@/types/build";
+import {
+  AlternativeCheckpointPath,
+  Build,
+  Checkpoint,
+  VillagerDistribution,
+} from "@/types/build";
 import { BuildOrderStep, Resources } from "@/types/buildFormat";
 import {
   convertStepsToAlternativeCheckpoints,
@@ -522,38 +527,25 @@ export default function BuildView({
         return <EmptyState text="No build steps defined for this build." />;
       }
 
+      let alternatives: AlternativeCheckpointPath[] | null = null;
+      let checkpoints: Checkpoint[] = [];
+
       try {
         const hasDecisions = normalizedBuild.build.some(
           (step) => step.type === "decision"
         );
 
         if (hasDecisions) {
-          const alternatives = convertStepsToAlternativeCheckpoints(
+          alternatives = convertStepsToAlternativeCheckpoints(
             normalizedBuild.build,
             normalizedBuild.civilization
           );
-          return <AlternativeCheckpointDisplay alternatives={alternatives} />;
+        } else {
+          checkpoints = convertStepsToCheckpoints(
+            normalizedBuild.build,
+            normalizedBuild.civilization
+          );
         }
-
-        const checkpoints = convertStepsToCheckpoints(
-          normalizedBuild.build,
-          normalizedBuild.civilization
-        );
-
-        return (
-          <div className="space-y-6">
-            {checkpoints
-              .map((checkpoint, index, all) => (
-                <BuildPhase
-                  key={index}
-                  checkpoint={checkpoint}
-                  index={index}
-                  previousCheckpoint={index > 0 ? all[index - 1] : undefined}
-                />
-              ))
-              .filter(Boolean)}
-          </div>
-        );
       } catch (error) {
         // If conversion fails, show error message
         const errorMessage =
@@ -570,6 +562,23 @@ export default function BuildView({
           </>
         );
       }
+
+      if (alternatives) {
+        return <AlternativeCheckpointDisplay alternatives={alternatives} />;
+      }
+
+      return (
+        <div className="space-y-6">
+          {checkpoints.map((checkpoint, index, all) => (
+            <BuildPhase
+              key={index}
+              checkpoint={checkpoint}
+              index={index}
+              previousCheckpoint={index > 0 ? all[index - 1] : undefined}
+            />
+          ))}
+        </div>
+      );
     }
 
     return <EmptyState text="No build data defined for this build." />;

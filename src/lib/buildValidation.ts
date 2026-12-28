@@ -223,58 +223,64 @@ export function validateBuildOrder(
     }
   }
 
-  // Check for invalid villager movements
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    let fromTask: string | undefined;
-    let toTask: string | undefined;
-    let moveCount = 0;
+  // Check for invalid villager movements within each possible path
+  for (const path of alternativePaths) {
+    const pathSteps = path.map(({ step }) => step);
 
-    if (step.type === "moveVillagers") {
-      fromTask = step.from;
-      toTask = step.to;
-      moveCount = Math.max(0, Number(step.count) || 0);
-    } else if (step.type === "collectGold") {
-      const metadata = getCollectGoldTaskMetadata(step.task);
-      if (metadata?.subType === "moveVillagers") {
-        fromTask = metadata.from;
-        toTask = metadata.to;
-        moveCount = Math.max(0, Number(metadata.count) || 0);
+    for (const [pathIndex, { step, index }] of path.entries()) {
+      let fromTask: string | undefined;
+      let toTask: string | undefined;
+      let moveCount = 0;
+
+      if (step.type === "moveVillagers") {
+        fromTask = step.from;
+        toTask = step.to;
+        moveCount = Math.max(0, Number(step.count) || 0);
+      } else if (step.type === "collectGold") {
+        const metadata = getCollectGoldTaskMetadata(step.task);
+        if (metadata?.subType === "moveVillagers") {
+          fromTask = metadata.from;
+          toTask = metadata.to;
+          moveCount = Math.max(0, Number(metadata.count) || 0);
+        }
       }
-    }
 
-    if (!fromTask || !toTask || moveCount <= 0) {
-      continue;
-    }
+      if (!fromTask || !toTask || moveCount <= 0) {
+        continue;
+      }
 
-    // Check 1: Cannot move villagers from a task to the same task
-    if (fromTask === toTask) {
-      addError({
-        message: `Step ${i + 1}: Cannot move villagers from ${fromTask} to ${
-          toTask
-        }. The source and destination tasks are the same.`,
-        stepIndex: i,
-        severity: "error",
-      });
-      continue; // Skip the second check if this fails
-    }
+      // Check 1: Cannot move villagers from a task to the same task
+      if (fromTask === toTask) {
+        addError({
+          message: `Step ${index + 1}: Cannot move villagers from ${fromTask} to ${
+            toTask
+          }. The source and destination tasks are the same.`,
+          stepIndex: index,
+          severity: "error",
+        });
+        continue; // Skip the second check if this fails
+      }
 
-    // Check 2: Must have enough villagers on the source task
-    // Calculate villager distribution up to this step
-    const villagerDistribution = calculateResourceDistribution(steps, i - 1);
-    const fromResource = taskToResource(fromTask);
-    const availableVillagers = villagerDistribution[fromResource] || 0;
+      // Check 2: Must have enough villagers on the source task
+      // Calculate villager distribution up to this step
+      const villagerDistribution = calculateResourceDistribution(
+        pathSteps,
+        pathIndex - 1
+      );
+      const fromResource = taskToResource(fromTask);
+      const availableVillagers = villagerDistribution[fromResource] || 0;
 
-    if (availableVillagers < moveCount) {
-      addError({
-        message: `Step ${i + 1}: Cannot move ${moveCount} villager${
-          moveCount > 1 ? "s" : ""
-        } from ${fromTask}. Only ${availableVillagers} villager${
-          availableVillagers !== 1 ? "s" : ""
-        } available on this task.`,
-        stepIndex: i,
-        severity: "error",
-      });
+      if (availableVillagers < moveCount) {
+        addError({
+          message: `Step ${index + 1}: Cannot move ${moveCount} villager${
+            moveCount > 1 ? "s" : ""
+          } from ${fromTask}. Only ${availableVillagers} villager${
+            availableVillagers !== 1 ? "s" : ""
+          } available on this task.`,
+          stepIndex: index,
+          severity: "error",
+        });
+      }
     }
   }
 

@@ -331,6 +331,12 @@ export default function Home() {
       const valueA = getSortMetric(a, sortConfig.column);
       const valueB = getSortMetric(b, sortConfig.column);
 
+      // Builds without a value always go last, whatever the direction
+      const isMissingA = typeof valueA === "number" && !Number.isFinite(valueA);
+      const isMissingB = typeof valueB === "number" && !Number.isFinite(valueB);
+      if (isMissingA !== isMissingB) return isMissingA ? 1 : -1;
+      if (isMissingA && isMissingB) return a.title.localeCompare(b.title);
+
       let comparison: number;
 
       if (typeof valueA === "string" && typeof valueB === "string") {
@@ -475,8 +481,8 @@ export default function Home() {
       <main className="max-w-4xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           {error && (
-            <div className="bg-cancel border border-cancel rounded-default p-4 mb-6">
-              <p className="text-cancel">{error}</p>
+            <div className="bg-cancel/10 border border-cancel/40 rounded-default p-4 mb-6">
+              <p className="text-foreground text-pretty">{error}</p>
             </div>
           )}
 
@@ -708,7 +714,7 @@ export default function Home() {
                                 </td>
                                 <td className="px-4 py-3 text-center">
                                   <TooltipIcon
-                                    ariaLabel={`Rating: ${ratingValue} stars, ${ratingCount} review${ratingCount === 1 ? "" : "s"}`}
+                                    ariaLabel={`Rating: ${ratingValue.toFixed(1)} stars, ${ratingCount} review${ratingCount === 1 ? "" : "s"}`}
                                     tooltip={
                                       <div className="flex flex-col items-center gap-1">
                                         <Rating

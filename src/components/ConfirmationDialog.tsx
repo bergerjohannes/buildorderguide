@@ -29,11 +29,11 @@ export default function ConfirmationDialog({
   return (
     <>
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-muted z-50 cursor-pointer" onClick={onCancel} />
+      <div className="fixed inset-0 bg-muted/80 z-50 backdrop-blur-sm cursor-pointer" onClick={onCancel} />
 
       {/* Dialog */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-background rounded-default shadow-hover max-w-md w-full p-6">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+        <div className="bg-background rounded-default shadow-hover max-w-md w-full p-6 pointer-events-auto">
           <h3 className="text-lg font-semibold text-foreground mb-4 text-pretty">
             {title}
           </h3>
