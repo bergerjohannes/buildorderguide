@@ -1,5 +1,4 @@
 import { initializeApp, FirebaseApp } from "firebase/app";
-import { getAnalytics, isSupported } from "firebase/analytics";
 import { getAuth, Auth } from "firebase/auth";
 import { initializeFirestore, Firestore } from "firebase/firestore";
 import { getStorage, FirebaseStorage } from "firebase/storage";
@@ -12,7 +11,6 @@ const firebaseConfig = {
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
 let app: FirebaseApp;
@@ -37,21 +35,6 @@ try {
 } catch (error) {
   console.error('Firebase initialization failed:', error);
   throw error;
-}
-
-// Analytics only works in the browser, and this file also runs on the server
-if (typeof window !== 'undefined') {
-  startAnalytics();
-}
-
-async function startAnalytics() {
-  try {
-    if (await isSupported()) {
-      getAnalytics(app);
-    }
-  } catch (error) {
-    console.error('Firebase Analytics initialization failed:', error);
-  }
 }
 
 export { auth, store, storage };
