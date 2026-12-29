@@ -12,6 +12,7 @@ interface ConfirmationDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   isDestructive?: boolean;
+  isBusy?: boolean; // Keeps the dialog open while the confirmed action runs
 }
 
 export default function ConfirmationDialog({
@@ -23,13 +24,14 @@ export default function ConfirmationDialog({
   onConfirm,
   onCancel,
   isDestructive = false,
+  isBusy = false,
 }: ConfirmationDialogProps) {
   if (!isOpen) return null;
 
   return (
     <>
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-muted/80 z-50 backdrop-blur-sm cursor-pointer" onClick={onCancel} />
+      <div className="fixed inset-0 bg-muted/80 z-50 backdrop-blur-sm cursor-pointer" onClick={isBusy ? undefined : onCancel} />
 
       {/* Dialog */}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
@@ -41,11 +43,12 @@ export default function ConfirmationDialog({
           <p className="text-foreground mb-6 text-pretty">{message}</p>
 
           <div className="flex justify-end space-x-3">
-            <Button onClick={onCancel}>{cancelLabel}</Button>
+            <Button onClick={onCancel} disabled={isBusy}>{cancelLabel}</Button>
 
             <Button
               variant={isDestructive ? "danger" : "default"}
               onClick={onConfirm}
+              disabled={isBusy}
             >
               {confirmLabel}
             </Button>

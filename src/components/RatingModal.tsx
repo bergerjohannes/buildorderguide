@@ -19,7 +19,10 @@ export default function RatingModal({
   onRate,
   submitting,
 }: RatingModalProps) {
-  const [selectedRating, setSelectedRating] = useState<number>(userRating || 0);
+  // The saved rating can still be loading when the dialog opens, so it is used
+  // until the user picks a new one
+  const [pickedRating, setPickedRating] = useState<number | null>(null);
+  const selectedRating = pickedRating ?? userRating;
 
   if (!isOpen) return null;
 
@@ -58,7 +61,7 @@ export default function RatingModal({
 
           <InteractiveRating
             currentRating={selectedRating}
-            onSelect={setSelectedRating}
+            onSelect={setPickedRating}
             disabled={submitting}
             showContainer={false}
             showTitle={false}

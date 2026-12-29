@@ -92,3 +92,8 @@ export function toTitleCaseLabel(input: string | undefined | null): string {
 
   return parts.join("");
 }
+
+// Authors sometimes write the marker themselves, e.g. "[Optional] Lure Deer"
+export function addOptionalPrefix(text: string): string {
+  return /^\W*optional\b/i.test(text) ? text : `Optional: ${text}`;
+}

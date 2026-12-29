@@ -1,15 +1,33 @@
-import { BuildOrderStep } from "@/types/buildFormat";
+import { BuildOrderStep, Resources } from "@/types/buildFormat";
 import {
   Checkpoint,
   VillagerDistribution,
   AlternativeCheckpointPath,
 } from "@/types/build";
-import { getTechnologyLabel, getUnitLabel } from "@/lib/gameConstants";
+import {
+  getAgeLabel,
+  getBuildingLabel,
+  getTechnologyLabel,
+  getUnitLabel,
+} from "@/lib/gameConstants";
 import { convertTaskToReadableText } from "@/lib/stepParser";
 import { pluralize } from "@/lib/pluralization";
+import { formatMoveTaskLabel } from "@/lib/stepDescriptions";
 import { validateAndThrow } from "@/lib/buildValidation";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
-import { toTitleCaseLabel } from "@/lib/text";
+import {
+  addToSplitCount,
+  countBuildingsInStep,
+  countLeavingFarmers,
+  createSplitCount,
+  FarmChanges,
+  FarmState,
+  getFarmChanges,
+  isFarm,
+  SplitCount,
+} from "@/lib/stepCounts";
+import { taskToResource } from "@/lib/taskUtils";
+import { addOptionalPrefix, toTitleCaseLabel } from "@/lib/text";
 
 type AgeType = "dark_age" | "feudal_age" | "castle_age" | "imperial_age";
 type TransitionType =
@@ -21,21 +39,36 @@ type CheckpointOption = AgeType | TransitionType;
 type FoodSourceKey = "deer" | "fox" | "chicken" | "shorefish";
 
 const STANDARD_OPENING_FOOD_VILLAGERS = 6;
+// Some authors only write in a custom step that a mill is built
+const MILL_PATTERN = /\b(mill|folwark)s?\b/i;
 
-interface ChronologicalAction {
+interface ListAction {
+  type: "building" | "research" | "unit";
   stepIndex: number;
-  type: 'building' | 'research' | 'unit' | 'note';
-  content: string;
   optional?: boolean;
-  buildingType?: string;
-  buildingCount?: number;
+  name: string;
+  count?: number; // Left out when the item is never counted, e.g. walls or technologies
+  suffix?: string;
+  isContinuous?: boolean;
+}
+
+interface NoteAction {
+  type: "note";
+  stepIndex: number;
+  optional?: boolean;
+  content: string;
+}
+
+type ChronologicalAction = ListAction | NoteAction;
+
+interface SplitNotes {
+  required: string[];
+  optional: string[];
 }
 
 interface FoodActionCounters {
-  pushDeer: number;
-  pushDeerOptional: boolean;
-  takeAssignments: Record<FoodSourceKey, number>;
-  takeAssignmentsOptional: Record<FoodSourceKey, boolean>;
+  pushDeer: SplitCount;
+  takeAssignments: Record<FoodSourceKey, SplitCount>;
 }
 
 const FOOD_SOURCE_LABELS: Record<
@@ -50,19 +83,12 @@ const FOOD_SOURCE_LABELS: Record<
 
 function createEmptyFoodActions(): FoodActionCounters {
   return {
-    pushDeer: 0,
-    pushDeerOptional: false,
+    pushDeer: createSplitCount(),
     takeAssignments: {
-      deer: 0,
-      fox: 0,
-      chicken: 0,
-      shorefish: 0,
-    },
-    takeAssignmentsOptional: {
-      deer: false,
-      fox: false,
-      chicken: false,
-      shorefish: false,
+      deer: createSplitCount(),
+      fox: createSplitCount(),
+      chicken: createSplitCount(),
+      shorefish: createSplitCount(),
     },
   };
 }
@@ -133,26 +159,18 @@ function formatOpeningFoodNote(
   villagerCount: number,
   expectedCount: number = STANDARD_OPENING_FOOD_VILLAGERS
 ): string | undefined {
+  if (villagerCount === 0) {
+    return undefined;
+  }
   if (villagerCount < expectedCount) {
-    return toTitleCaseLabel(`Only ${villagerCount} villagers on food initially`);
+    return toTitleCaseLabel(
+      `Only ${villagerCount} ${pluralize("Villager", villagerCount)} on food initially`
+    );
   }
   if (villagerCount > expectedCount) {
     return toTitleCaseLabel(`Put ${villagerCount} villagers on food initially`);
   }
   return undefined;
-}
-
-interface ConversionState {
-  currentCheckpointType: CheckpointOption;
-  chronologicalActions: ChronologicalAction[];
-  lastCheckpointCreated: CheckpointOption | null;
-  dark_ageLumberCampCount: number;
-  currentStepIndex: number;
-  currentCheckpointHasMill: boolean;
-  hasEverBuiltMill: boolean;
-  firstBarracksStepIndex: number | null;
-  firstMillStepIndex: number | null;
-  hasEverBuiltBarracks: boolean;
 }
 
 function createEmptyVillagerDistribution(): VillagerDistribution {
@@ -166,34 +184,29 @@ function createEmptyVillagerDistribution(): VillagerDistribution {
   };
 }
 
-function mapAgeToTransitionType(targetAge: string): TransitionType {
-  const normalizedAge = targetAge
-    .replace(/([A-Z])/g, "_$1")
-    .toLowerCase()
-    .replace(/^_/, "");
-
-  switch (normalizedAge) {
-    case "castle_age":
+function getTransitionType(targetAge: string): TransitionType {
+  switch (targetAge) {
+    case "castleAge":
       return "feudal_age_to_castle_age";
-    case "imperial_age":
+    case "imperialAge":
       return "castle_age_to_imperial_age";
     default:
       return "dark_age_to_feudal_age";
   }
 }
 
-function updateVillagersFromResources(
-  villagers: VillagerDistribution,
-  resources: {
-    food: number;
-    wood: number;
-    gold: number;
-    stone: number;
-    build: number;
-  },
-  foodNote?: string,
-  woodNote?: string
-): VillagerDistribution {
+function getAgeType(age: string): AgeType {
+  switch (age) {
+    case "castleAge":
+      return "castle_age";
+    case "imperialAge":
+      return "imperial_age";
+    default:
+      return "feudal_age";
+  }
+}
+
+function getVillagersFromResources(resources: Resources): VillagerDistribution {
   return {
     food: resources.food,
     wood: resources.wood,
@@ -201,128 +214,34 @@ function updateVillagersFromResources(
     stone: resources.stone,
     builders: resources.build,
     fishingShips: 0, // Don't track fishing ships separately yet
-    foodNote: foodNote,
-    woodNote: woodNote,
   };
 }
 
-function isFarmSeedingStep(step: BuildOrderStep): boolean {
-  const stepData = step as unknown as Record<string, unknown>;
-
-  // Check for moveVillagers with to: 'farm'/'farms'
-  if (step.type === "moveVillagers") {
-    if (typeof stepData.to !== "string") return false;
-    const destination = stepData.to.toLowerCase();
-    return destination === "farm" || destination === "farms";
+function countVillagersSentToWood(step: BuildOrderStep): number {
+  if (step.type === "newVillagers" && taskToResource(step.task) === "wood") {
+    return Number(step.count) || 0;
   }
-
-  // Check for newVillagers with task: 'farm'/'farms'
-  if (step.type === "newVillagers") {
-    if (typeof stepData.task !== "string") return false;
-    const task = stepData.task.toLowerCase();
-    return task === "farm" || task === "farms";
+  if (step.type === "moveVillagers" && taskToResource(step.to) === "wood") {
+    return Number(step.count) || 0;
   }
-
-  return false;
+  return 0;
 }
 
-function getFarmCountFromStep(step: BuildOrderStep): number {
-  if (!isFarmSeedingStep(step)) return 0;
-  const stepData = step as unknown as Record<string, unknown>;
-  return typeof stepData.count === "number" ? stepData.count : 0;
+function getMillName(civilization: string): string {
+  return civilization === "Poles" ? "Folwark" : "Mill";
 }
 
-function isWoodAssignmentStep(step: BuildOrderStep): boolean {
-  const stepData = step as unknown as Record<string, unknown>;
-
-  // Check for moveVillagers with to: 'wood'
-  if (step.type === "moveVillagers") {
-    if (typeof stepData.to !== "string") return false;
-    const destination = stepData.to.toLowerCase();
-    return destination === "wood";
-  }
-
-  // Check for newVillagers with task: 'wood'
-  if (step.type === "newVillagers") {
-    if (typeof stepData.task !== "string") return false;
-    const task = stepData.task.toLowerCase();
-    return task === "wood";
-  }
-
-  return false;
-}
-
-function getWoodCountFromStep(step: BuildOrderStep): number {
-  if (!isWoodAssignmentStep(step)) return 0;
-  const stepData = step as unknown as Record<string, unknown>;
-  return typeof stepData.count === "number" ? stepData.count : 0;
-}
-
-function countBuildingTypeFromStep(
-  step: BuildOrderStep,
-  buildingType: string
-): number {
-  let count = 0;
-
-  if (step.type === "build" && step.buildings) {
-    step.buildings.forEach((building) => {
-      if (building.type === buildingType) {
-        count += building.count || 1;
-      }
-    });
-  } else if (step.type === "newVillagers" && step.buildings) {
-    step.buildings.forEach((building) => {
-      if (building.type === buildingType) {
-        count += building.count || 1;
-      }
-    });
-  }
-
-  return count;
-}
-
-function hasBarracksInStep(step: BuildOrderStep): boolean {
-  // Check for explicit barracks buildings
-  if (
-    (step.type === "build" ||
-      step.type === "newVillagers" ||
-      step.type === "moveVillagers") &&
-    step.buildings
-  ) {
-    return step.buildings.some((building) => building.type === "barracks");
-  }
-  return false;
-}
-
-
-function hasMillInStep(step: BuildOrderStep, civilization: string): boolean {
-  // Check for explicit mill/folwark buildings
-  if (
-    (step.type === "build" ||
-      step.type === "newVillagers" ||
-      step.type === "moveVillagers") &&
-    step.buildings
-  ) {
-    const hasMill = step.buildings.some((building) => {
-      // For Poles, only check for folwarks (they don't use mills)
-      if (civilization === "Poles") {
-        return building.type === "folwark";
-      }
-      // For other civilizations, check for mills
-      return building.type === "mill";
-    });
-    if (hasMill) return true;
-  }
-
-  return false;
+function countMillsInStep(step: BuildOrderStep, civilization: string): number {
+  return countBuildingsInStep(
+    step,
+    civilization === "Poles" ? "folwark" : "mill"
+  );
 }
 
 function extractBuildingsFromStep(
   step: BuildOrderStep,
-  currentCheckpointType: CheckpointOption,
   civilization: string,
   stepIndex: number,
-  firstBarracksStepIndex: number | null,
   firstMillStepIndex: number | null
 ): ChronologicalAction[] {
   const actions: ChronologicalAction[] = [];
@@ -336,6 +255,9 @@ function extractBuildingsFromStep(
     step.buildings.forEach((building) => {
       // Skip houses as they're not strategically significant
       if (building.type === "house") return;
+
+      // Skip farms (handled in food notes)
+      if (building.type === "farm") return;
 
       // For Poles: skip folwarks (handled in food notes), but show mills normally
       if (civilization === "Poles" && building.type === "folwark") return;
@@ -352,8 +274,6 @@ function extractBuildingsFromStep(
         return;
       }
 
-      const buildingName = formatBuildingName(building.type);
-
       // Check if this is a wall type
       const isWallType =
         building.type === "wall" ||
@@ -363,33 +283,20 @@ function extractBuildingsFromStep(
         building.type === "greatWall" ||
         building.type === "gate";
 
-      // Special handling for building content
-      let content: string;
-      if (isWallType) {
-        // Walls always show as "Build a [Wall Type]" without count
-        content = `Build a ${buildingName}`;
-      } else if (building.type === "barracks" &&
-          firstBarracksStepIndex !== null &&
-          firstMillStepIndex !== null &&
-          firstBarracksStepIndex < firstMillStepIndex) {
-        // Special handling for barracks - check if it should be "Build Barracks before Mill"
-        content = building.count > 1
-          ? `Build ${building.count} ${pluralize(buildingName, building.count)} before Mill`
-          : `Build ${buildingName} before Mill`;
-      } else {
-        // Default case - "Build [BuildingName]"
-        content = building.count > 1
-          ? `Build ${building.count} ${pluralize(buildingName, building.count)}`
-          : `Build ${buildingName}`;
-      }
+      const isBarracksBeforeMill =
+        building.type === "barracks" &&
+        firstMillStepIndex !== null &&
+        stepIndex < firstMillStepIndex;
 
       actions.push({
         stepIndex,
-        type: 'building',
-        content,
+        type: "building",
+        name: formatBuildingName(building.type),
+        count: isWallType ? undefined : building.count || 1,
+        suffix: isBarracksBeforeMill
+          ? ` before ${getMillName(civilization)}`
+          : undefined,
         optional: step.optional,
-        buildingType: building.type,
-        buildingCount: building.count,
       });
     });
   }
@@ -402,12 +309,11 @@ function extractResearchFromStep(step: BuildOrderStep, stepIndex: number): Chron
 
   if (step.type === "research" && step.tech) {
     step.tech.forEach((tech) => {
-      const techName = getTechnologyLabel(tech);
       actions.push({
         stepIndex,
-        type: 'research',
-        content: `Research ${techName}`,
-        optional: step.optional
+        type: "research",
+        name: getTechnologyLabel(tech),
+        optional: step.optional,
       });
     });
   }
@@ -419,28 +325,48 @@ function extractUnitsFromStep(step: BuildOrderStep, stepIndex: number): Chronolo
   const actions: ChronologicalAction[] = [];
 
   if (step.type === "trainUnit") {
-    const unitName = getUnitLabel(step.unit);
-    let content: string;
-
-    if (step.count === "∞" || step.count === "unlimited") {
-      content = `Start Training ${pluralize(unitName)}`;
-    } else {
-      const isSingleUnit = SINGLE_UNIT_ONLY_UNITS.has(step.unit);
-      const count = Number(step.count);
-      const displayCount = isSingleUnit || count === 1 ? "" : `${count} `;
-      const unitText = count === 1 ? unitName : pluralize(unitName, count);
-      content = `Train ${displayCount}${unitText}`.trim();
-    }
+    const isContinuous = step.count === "∞" || step.count === "unlimited";
+    const isCounted = !isContinuous && !SINGLE_UNIT_ONLY_UNITS.has(step.unit);
 
     actions.push({
       stepIndex,
-      type: 'unit',
-      content,
-      optional: step.optional
+      type: "unit",
+      name: getUnitLabel(step.unit),
+      count: isCounted ? Number(step.count) : undefined,
+      isContinuous,
+      optional: step.optional,
     });
   }
 
   return actions;
+}
+
+function formatNewVillagers(task: string, villagers: string): string {
+  return task.toLowerCase() === "boar"
+    ? `Lure Boar with ${villagers}`
+    : `Add ${villagers} to ${formatMoveTaskLabel(task, 2)}`;
+}
+
+function formatVillagerNote(
+  step: Extract<BuildOrderStep, { type: "newVillagers" | "moveVillagers" }>
+): string | undefined {
+  const task = step.type === "newVillagers" ? step.task : step.to;
+  const villagers = `${step.count} ${pluralize("Villager", step.count)}`;
+
+  // The villager counts show forward villagers as builders
+  if (task.toLowerCase() === "forward") {
+    return `Send ${villagers} Forward`;
+  }
+
+  // The villager counts include optional steps, so those are listed as well.
+  // Farms and animals already have their own note.
+  if (!step.optional || isFarm(task) || normalizeFoodSource(task) !== null) {
+    return undefined;
+  }
+
+  return step.type === "newVillagers"
+    ? formatNewVillagers(task, villagers)
+    : `Move ${villagers} from ${formatMoveTaskLabel(step.from, 2)} to ${formatMoveTaskLabel(task, 2)}`;
 }
 
 function extractNotesFromStep(step: BuildOrderStep, stepIndex: number): ChronologicalAction[] {
@@ -467,6 +393,18 @@ function extractNotesFromStep(step: BuildOrderStep, stepIndex: number): Chronolo
         type: 'note',
         content: text,
         optional: step.optional
+      });
+    }
+  }
+
+  if (step.type === "newVillagers" || step.type === "moveVillagers") {
+    const content = formatVillagerNote(step);
+    if (content) {
+      actions.push({
+        stepIndex,
+        type: "note",
+        content,
+        optional: step.optional,
       });
     }
   }
@@ -526,146 +464,73 @@ function formatBuildingName(buildingType: string): string {
     tower: "Tower",
   };
 
-  return (
-    buildingMap[buildingType] ||
-    buildingType.charAt(0).toUpperCase() + buildingType.slice(1)
-  );
+  return buildingMap[buildingType] ?? getBuildingLabel(buildingType);
 }
 
-function consolidateBuildings(buildingsList: string[]): string {
-  if (buildingsList.length === 0) return "";
+// Adds up repeated items, e.g. 2 Ranges and 1 Range become "3 Ranges"
+function formatActionList(actions: ListAction[]): string {
+  const mergedActions = new Map<string, ListAction>();
 
-  const buildingCounts = new Map<string, number>();
-  const buildingOrder: string[] = [];
+  for (const action of actions) {
+    const key = `${action.name}${action.suffix ?? ""}`;
+    const existing = mergedActions.get(key);
 
-  buildingsList.forEach((buildingString) => {
-    // Parse building string like "Build Barracks", "Build 2 Ranges", or "Build a Wall"
-    const match = buildingString.match(/^Build (?:a |(\d+) )?(.+)$/);
-    if (!match) return;
-
-    const countStr = match[1];
-    const buildingName = match[2];
-    const count = countStr ? parseInt(countStr) : 1;
-
-    // For walls (strings starting with "Build a"), deduplicate per wall type
-    // Only add once per checkpoint, ignore additional instances
-    const isWall = buildingString.startsWith("Build a ");
-
-    if (buildingCounts.has(buildingName)) {
-      if (isWall) {
-        // For walls, don't increment count - just deduplicate
-        return;
-      } else {
-        // For non-walls, sum the counts
-        buildingCounts.set(
-          buildingName,
-          buildingCounts.get(buildingName)! + count
-        );
-      }
-    } else {
-      buildingCounts.set(buildingName, count);
-      buildingOrder.push(buildingName);
+    if (!existing) {
+      mergedActions.set(key, action);
+    } else if (existing.count !== undefined && action.count !== undefined) {
+      mergedActions.set(key, {
+        ...existing,
+        count: existing.count + action.count,
+      });
     }
-  });
-
-  const buildingParts = buildingOrder.map((buildingName) => {
-    const count = buildingCounts.get(buildingName)!;
-    if (count > 1) {
-      // If count > 1, the buildingName extracted from the string is already plural
-      // Don't pluralize again - just use it as-is
-      return `${count} ${buildingName}`;
-    } else {
-      return buildingName;
-    }
-  });
-
-  return `Build ${buildingParts.join(" + ")}`;
-}
-
-function consolidateResearch(researchList: string[]): string {
-  if (researchList.length === 0) return "";
-
-  const researchCounts = new Map<string, number>();
-  const researchOrder: string[] = [];
-
-  researchList.forEach((researchString) => {
-    // Parse research string like "Research Bloodlines" or "Research Forging"
-    const match = researchString.match(/^Research (.+)$/);
-    if (!match) return;
-
-    const techName = match[1];
-
-    if (researchCounts.has(techName)) {
-      researchCounts.set(techName, researchCounts.get(techName)! + 1);
-    } else {
-      researchCounts.set(techName, 1);
-      researchOrder.push(techName);
-    }
-  });
-
-  const researchParts = researchOrder.map((techName) => {
-    const count = researchCounts.get(techName)!;
-    if (count > 1) {
-      return `${count} ${techName}`;
-    } else {
-      return techName;
-    }
-  });
-
-  return `Research ${researchParts.join(" + ")}`;
-}
-
-function consolidateUnits(unitsList: string[]): string {
-  if (unitsList.length === 0) return "";
-
-  const unitCounts = new Map<string, number>();
-  const unitOrder: string[] = [];
-  const continuousUnits: string[] = [];
-
-  unitsList.forEach((unitString) => {
-    // Handle continuous training like "Start Training Villagers"
-    const continuousMatch = unitString.match(/^Start Training (.+)$/);
-    if (continuousMatch) {
-      continuousUnits.push(continuousMatch[1]);
-      return;
-    }
-
-    // Parse unit string like "Train 5 Archers" or "Train Scout"
-    const match = unitString.match(/^Train (?:(\d+) )?(.+)$/);
-    if (!match) return;
-
-    const countStr = match[1];
-    const unitName = match[2];
-    const count = countStr ? parseInt(countStr, 10) : 1;
-
-    if (unitCounts.has(unitName)) {
-      unitCounts.set(unitName, unitCounts.get(unitName)! + count);
-    } else {
-      unitCounts.set(unitName, count);
-      unitOrder.push(unitName);
-    }
-  });
-
-  const parts: string[] = [];
-
-  // Add counted units
-  if (unitOrder.length > 0) {
-    const unitParts = unitOrder.map((unitName) => {
-      const count = unitCounts.get(unitName)!;
-      if (count === 1) {
-        return unitName;
-      }
-      return `${count} ${unitName}`;
-    });
-    parts.push(`Train ${unitParts.join(" + ")}`);
   }
 
-  // Add continuous units
-  if (continuousUnits.length > 0) {
-    parts.push(`Start Training ${continuousUnits.join(" + ")}`);
+  return Array.from(mergedActions.values())
+    .map(({ name, count = 1, suffix = "" }) =>
+      count > 1 ? `${count} ${pluralize(name, count)}${suffix}` : `${name}${suffix}`
+    )
+    .join(" + ");
+}
+
+function formatUnits(actions: ListAction[]): string {
+  // Units keep their order, so only neighbors of the same kind are listed together
+  const groups: ListAction[][] = [];
+  for (const action of actions) {
+    const group = groups.at(-1);
+    if (group && group[0].isContinuous === action.isContinuous) {
+      group.push(action);
+    } else {
+      groups.push([action]);
+    }
   }
 
-  return parts.join(" | ");
+  return groups
+    .map((group) =>
+      group[0].isContinuous
+        ? `Start Training ${formatActionList(
+            group.map((action) => ({ ...action, name: pluralize(action.name) }))
+          )}`
+        : `Train ${formatActionList(group)}`
+    )
+    .join(" | ");
+}
+
+function formatActions(actions: ChronologicalAction[]): string {
+  const listActions = actions.filter((action) => action.type !== "note");
+
+  switch (actions[0].type) {
+    case "building":
+      return `Build ${formatActionList(listActions)}`;
+    case "research":
+      return `Research ${formatActionList(listActions)}`;
+    case "unit":
+      return formatUnits(listActions);
+    case "note":
+      return actions
+        .filter((action) => action.type === "note")
+        .map((action) => action.content)
+        .join(" | ");
+  }
 }
 
 function consolidateChronologicalActions(actions: ChronologicalAction[]): string[] {
@@ -689,30 +554,10 @@ function consolidateChronologicalActions(actions: ChronologicalAction[]): string
   });
 
   // Consolidate each group and maintain order
-  return groups.map(group => {
-    const contents = group.actions.map(action => action.content);
-
-    let consolidated: string;
-    switch (group.type) {
-      case 'building':
-        consolidated = consolidateBuildings(contents);
-        break;
-      case 'research':
-        consolidated = consolidateResearch(contents);
-        break;
-      case 'unit':
-        consolidated = consolidateUnits(contents);
-        break;
-      case 'note':
-        consolidated = contents.join(' | '); // Don't consolidate notes, just join
-        break;
-      default:
-        consolidated = contents.join(' | ');
-    }
-
-    // Add "Optional:" prefix if this group is optional
-    return group.optional && consolidated ? `Optional: ${consolidated}` : consolidated;
-  }).filter(result => result !== '');
+  return groups.map((group) => {
+    const text = formatActions(group.actions);
+    return group.optional ? addOptionalPrefix(text) : text;
+  });
 }
 
 function villagersAreEqual(
@@ -729,255 +574,191 @@ function villagersAreEqual(
   );
 }
 
-// Step lookup utility functions
-
-function generateFoodNote(
-  checkpointType: CheckpointOption,
-  checkpointFarmsSeeded: number,
-  totalFarmsSeeded: number,
-  checkpointHasMill: boolean,
-  hasEverBuiltMill: boolean,
-  civilization: string,
-  checkpointFarmsOptional: boolean
-): { foodNote: string | undefined; newTotalFarms: number } {
-  // Get the correct building name based on civilization
-  const buildingName = civilization === "Poles" ? "Folwark" : "Mill";
-
-  // Calculate new farm total if farms are being seeded
-  const newTotalFarms =
-    checkpointFarmsSeeded > 0
-      ? totalFarmsSeeded + checkpointFarmsSeeded
-      : totalFarmsSeeded;
-
-  // Generate farm note component
-  const farmNote =
-    checkpointFarmsSeeded > 0
-      ? totalFarmsSeeded === 0
-        ? `Seed ${newTotalFarms} Farm${newTotalFarms === 1 ? "" : "s"}`
-        : `Go up to ${newTotalFarms} Farm${newTotalFarms === 1 ? "" : "s"}`
-      : null;
-
-  let resultNote: string | undefined;
-
-  if (checkpointType === "dark_age") {
-    // Rule 1: Dark Age + No Mill/Folwark = "Skip Mill"/"Skip Folwark"
-    if (!checkpointHasMill) {
-      resultNote = farmNote
-        ? `Skip ${buildingName} + ${farmNote}`
-        : `Skip ${buildingName}`;
-    } else {
-      // Rule 2: Dark Age + Mill/Folwark Built = no building note, farms only
-      resultNote = farmNote
-        ? `Seed ${newTotalFarms} Farm${newTotalFarms === 1 ? "" : "s"}`
-        : undefined;
-    }
-  } else {
-    // Post-Dark Age
-    // Rule 3: First mill/folwark ever built = "Build Mill"/"Build Folwark"
-    if (checkpointHasMill && !hasEverBuiltMill) {
-      resultNote = farmNote
-        ? `Build ${buildingName} + ${farmNote}`
-        : `Build ${buildingName}`;
-    } else {
-      // Rule 4: No mill/folwark or subsequent mill/folwark = farms only
-      if (checkpointFarmsSeeded > 0) {
-        if (totalFarmsSeeded === 0) {
-          // First time seeding farms
-          resultNote = `Seed ${newTotalFarms} Farm${
-            newTotalFarms === 1 ? "" : "s"
-          }`;
-        } else {
-          // Adding more farms
-          resultNote = `Go up to ${newTotalFarms} Farm${
-            newTotalFarms === 1 ? "" : "s"
-          }`;
-        }
-      }
-    }
+function formatNewBuildings(
+  action: "Build" | "Seed",
+  name: string,
+  built: number,
+  previous: SplitCount
+): string {
+  if (previous.required === 0) {
+    return action === "Build" && built === 1
+      ? `Build ${name}`
+      : `${action} ${built} ${pluralize(name, built)}`;
+  }
+  // The player may have skipped the optional ones, so the total isn't known
+  if (previous.optional > 0) {
+    return `${action} ${built} More ${pluralize(name, built)}`;
   }
 
-  // Add "Optional:" prefix if farms are optional and we have a note
-  if (checkpointFarmsOptional && resultNote) {
-    resultNote = `Optional: ${resultNote}`;
-  }
+  const total = previous.required + built;
+  return `Go Up to ${total} ${pluralize(name, total)}`;
+}
 
-  // Apply title case to the final note
-  if (resultNote) {
-    resultNote = toTitleCaseLabel(resultNote);
-  }
+function formatCamps(
+  name: string,
+  built: SplitCount,
+  previous: SplitCount,
+  isDarkAge: boolean
+): SplitNotes {
+  // Nearly every build starts with one in the Dark Age, so that one isn't noted
+  const isStandard =
+    isDarkAge &&
+    built.required === 1 &&
+    previous.required === 0 &&
+    previous.optional === 0;
 
   return {
-    foodNote: resultNote,
-    newTotalFarms,
+    required:
+      built.required > 0 && !isStandard
+        ? [formatNewBuildings("Build", name, built.required, previous)]
+        : [],
+    optional:
+      built.optional > 0
+        ? [
+            formatNewBuildings("Build", name, built.optional, {
+              required: previous.required + built.required,
+              optional: previous.optional,
+            }),
+          ]
+        : [],
   };
 }
 
-function buildResourceNotes(
-  baseNote: string | undefined,
-  actions: FoodActionCounters,
-  openingFoodNote?: string
-): { foodNote?: string; goldNote?: string } {
-  const foodSegments: string[] = [];
-  const deerSegments: string[] = [];
-  const otherFoodSegments: string[] = [];
-  const farmSegments: string[] = [];
-  const goldSegments: string[] = [];
-  const openingSegments: string[] = [];
+// The optional part comes last, so it's clear that nothing after it is required
+function joinNotes({ required, optional }: SplitNotes): string | undefined {
+  const parts = [...required];
+  if (optional.length > 0) {
+    parts.push(`Optional: ${optional.join(" + ")}`);
+  }
+  return parts.length > 0 ? parts.join(" + ") : undefined;
+}
 
-  if (openingFoodNote && openingFoodNote.trim().length > 0) {
-    openingSegments.push(openingFoodNote);
+function formatFarmChanges(
+  { seeded, reused }: FarmChanges,
+  previousFarms: SplitCount
+): string[] {
+  const parts: string[] = [];
+
+  if (seeded > 0) {
+    parts.push(formatNewBuildings("Seed", "Farm", seeded, previousFarms));
+  }
+  if (reused > 0) {
+    parts.push(
+      `Put ${reused} ${pluralize("Villager", reused)} on Existing ${pluralize("Farm", reused)}`
+    );
   }
 
-  if (actions.pushDeer > 0) {
-    let segment = formatPushSegment(actions.pushDeer);
-    if (actions.pushDeerOptional) {
-      segment = `Optional: ${segment}`;
-    }
-    deerSegments.push(segment);
-  } else {
-    const deerAssignments = actions.takeAssignments.deer;
-    if (deerAssignments > 0) {
-      let segment = formatTakeSegment("deer", deerAssignments);
-      if (actions.takeAssignmentsOptional.deer) {
-        segment = `Optional: ${segment}`;
-      }
-      deerSegments.push(segment);
-    }
-  }
+  return parts;
+}
 
-  const takeOrder: FoodSourceKey[] = ["deer", "fox", "chicken", "shorefish"];
-  takeOrder.forEach((source) => {
-    if (source === "deer") {
-      return;
-    }
-    if (source === "fox") {
-      const count = actions.takeAssignments[source];
-      if (count > 0) {
-        let segment = formatTakeSegment(source, count);
-        if (actions.takeAssignmentsOptional[source]) {
-          segment = `Optional: ${segment}`;
-        }
-        goldSegments.push(segment);
-      }
-      return;
-    }
-    const count = actions.takeAssignments[source];
-    if (count > 0) {
-      let segment = formatTakeSegment(source, count);
-      if (actions.takeAssignmentsOptional[source]) {
-        segment = `Optional: ${segment}`;
-      }
-      otherFoodSegments.push(segment);
-    }
-  });
-
-  if (baseNote && baseNote.trim().length > 0) {
-    farmSegments.push(baseNote);
-  }
-
-  foodSegments.push(...openingSegments);
-  foodSegments.push(...deerSegments);
-  foodSegments.push(...otherFoodSegments);
-  foodSegments.push(...farmSegments);
-
+function formatFoodAction(
+  { required, optional }: SplitCount,
+  format: (count: number) => string
+): SplitNotes {
   return {
-    foodNote: foodSegments.length > 0 ? foodSegments.join(" + ") : undefined,
-    goldNote: goldSegments.length > 0 ? goldSegments.join(" + ") : undefined,
+    required: required > 0 ? [format(required)] : [],
+    optional: optional > 0 ? [format(optional)] : [],
   };
 }
 
-function preprocessStepsForTracking(
+function mergeNotes(notes: SplitNotes[]): SplitNotes {
+  return {
+    required: notes.flatMap((note) => note.required),
+    optional: notes.flatMap((note) => note.optional),
+  };
+}
+
+function getAnimalNotes({
+  pushDeer,
+  takeAssignments,
+}: FoodActionCounters): { food: SplitNotes; gold: SplitNotes } {
+  const formatTake = (source: FoodSourceKey) =>
+    formatFoodAction(takeAssignments[source], (count) =>
+      formatTakeSegment(source, count)
+    );
+
+  return {
+    food: mergeNotes([
+      formatFoodAction(pushDeer, formatPushSegment),
+      // Pushed deer are taken under the Town Center, which needs no extra note
+      ...(pushDeer.required > 0 ? [] : [formatTake("deer")]),
+      formatTake("chicken"),
+      formatTake("shorefish"),
+    ]),
+    gold: formatTake("fox"),
+  };
+}
+
+function findFirstMillStepIndex(
   steps: BuildOrderStep[],
   civilization: string
-): { firstBarracksStepIndex: number | null; firstMillStepIndex: number | null } {
-  let firstBarracksStepIndex: number | null = null;
-  let firstMillStepIndex: number | null = null;
-
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-
-    // Skip decision steps
-    if (step.type === "decision") {
-      continue;
-    }
-
-    // Track first barracks occurrence
-    if (firstBarracksStepIndex === null && hasBarracksInStep(step)) {
-      firstBarracksStepIndex = i;
-    }
-
-    // Track first mill occurrence (including berry-implied mills)
-    if (firstMillStepIndex === null && hasMillInStep(step, civilization)) {
-      firstMillStepIndex = i;
-    }
-
-    // Early exit if we found both
-    if (firstBarracksStepIndex !== null && firstMillStepIndex !== null) {
-      break;
-    }
-  }
-
-  return { firstBarracksStepIndex, firstMillStepIndex };
+): number | null {
+  const index = steps.findIndex(
+    (step) => countMillsInStep(step, civilization) > 0
+  );
+  return index === -1 ? null : index;
 }
 
 export function convertStepsToCheckpoints(
   steps: BuildOrderStep[],
-  civilization: string,
-  startingAge?: "dark_age" | "feudal_age" | "castle_age" | "imperial_age",
-  options?: {
-    hasPriorSteps?: boolean;
-    skipValidation?: boolean;
-    validateWithSteps?: BuildOrderStep[];
-  }
+  civilization: string
 ): Checkpoint[] {
-  // Validate build for common issues
-  if (!options?.skipValidation) {
-    validateAndThrow(options?.validateWithSteps ?? steps);
-  }
+  validateAndThrow(steps);
+  return buildCheckpoints(steps, civilization).checkpoints;
+}
 
-  // Preprocess steps to collect tracking data
-  const trackingData = preprocessStepsForTracking(steps, civilization);
-
-  const hasPriorSteps = options?.hasPriorSteps ?? false;
-  const initialCheckpointType: CheckpointOption =
-    startingAge || "dark_age";
-  const shouldTrackOpeningFood =
-    !hasPriorSteps && initialCheckpointType === "dark_age";
+/**
+ * Converts the steps of one path into checkpoints. When the path belongs to a
+ * branch, branchStartIndex is the index of the first step after the split. The
+ * checkpoints are cut there, so the ones of the branch can be shown on their own.
+ */
+function buildCheckpoints(
+  steps: BuildOrderStep[],
+  civilization: string,
+  options: {
+    branchStartIndex?: number;
+    continuesInBranches?: boolean;
+    isMillBuiltInEveryBranch?: boolean;
+  } = {}
+): { checkpoints: Checkpoint[]; branchCheckpoints: Checkpoint[] } {
+  const {
+    branchStartIndex,
+    continuesInBranches = false,
+    isMillBuiltInEveryBranch = false,
+  } = options;
+  const firstMillStepIndex =
+    findFirstMillStepIndex(steps, civilization) ??
+    (isMillBuiltInEveryBranch ? steps.length : null);
 
   const checkpoints: Checkpoint[] = [];
-  const state: ConversionState = {
-    currentCheckpointType: initialCheckpointType,
-    chronologicalActions: [],
-    lastCheckpointCreated: null,
-    dark_ageLumberCampCount: 0,
-    currentStepIndex: 0,
-    currentCheckpointHasMill: false,
-    hasEverBuiltMill: false,
-    firstBarracksStepIndex: trackingData.firstBarracksStepIndex,
-    firstMillStepIndex: trackingData.firstMillStepIndex,
-    hasEverBuiltBarracks: trackingData.firstBarracksStepIndex !== null,
-  };
-
+  let checkpointCountAtBranchStart = 0;
+  let currentCheckpointType: CheckpointOption = "dark_age";
   let currentVillagers = createEmptyVillagerDistribution();
-  let lastAgeVillagers = createEmptyVillagerDistribution();
-  let lastTransitionVillagers = createEmptyVillagerDistribution();
-  let pendingTransition: string | null = null;
+
+  // Collected across the whole path
+  const previousFarms = createSplitCount();
+  const previousLumberCamps = createSplitCount();
+  const previousMills = createSplitCount();
+  let farms: FarmState = { total: 0, abandoned: 0 };
+  let initialWoodVillagers: number | undefined;
+  let isInitialWoodNoted = false;
   let openingFoodNote: string | undefined;
-  let openingFoodNoteApplied = false;
   let hasCapturedOpeningFood = false;
   let maxFoodBeforeNonFood = 0;
+  let isMillMentioned = false;
 
-  // Farm tracking
-  let totalFarmsSeeded = 0;
-  let checkpointFarmsSeeded = 0;
-  let checkpointFarmsOptional = false;
+  // Collected since the last checkpoint
+  let actions: ChronologicalAction[] = [];
+  let mills = createSplitCount();
+  let lumberCamps = createSplitCount();
+  let seededFarms = createSplitCount();
+  let farmersOnReusedFarms = createSplitCount();
+  let mostRequiredReusedFarms = 0;
+  let mostReusedFarms = 0;
   let checkpointFoodActions = createEmptyFoodActions();
 
-  // Wood tranche tracking (only for age checkpoints, not transitions)
-  let woodTranches: number[] = [];
-
   const captureOpeningFoodNote = (step: BuildOrderStep) => {
-    if (!shouldTrackOpeningFood || hasCapturedOpeningFood) {
+    if (hasCapturedOpeningFood) {
       return;
     }
 
@@ -985,52 +766,186 @@ export function convertStepsToCheckpoints(
     const hasNonFoodVillagers = wood > 0 || gold > 0 || stone > 0 || build > 0;
 
     if (!hasNonFoodVillagers) {
-      if (food > maxFoodBeforeNonFood) {
-        maxFoodBeforeNonFood = food;
+      maxFoodBeforeNonFood = Math.max(maxFoodBeforeNonFood, food);
+      return;
+    }
+
+    openingFoodNote = formatOpeningFoodNote(maxFoodBeforeNonFood || food);
+    hasCapturedOpeningFood = true;
+  };
+
+  const getWoodNote = (): string | undefined => {
+    const isDarkAge = currentCheckpointType === "dark_age";
+    const parts: string[] = [];
+    if (
+      isDarkAge &&
+      initialWoodVillagers !== undefined &&
+      !isInitialWoodNoted &&
+      initialWoodVillagers !== currentVillagers.wood
+    ) {
+      parts.push(toTitleCaseLabel(`${initialWoodVillagers} initially`));
+    }
+
+    const lumberCampNote = joinNotes(
+      formatCamps("Lumber Camp", lumberCamps, previousLumberCamps, isDarkAge)
+    );
+    if (lumberCampNote) {
+      parts.push(lumberCampNote);
+    }
+
+    return parts.length > 0 ? parts.join("; ") : undefined;
+  };
+
+  const finishCheckpoint = ({ isPhaseFinished }: { isPhaseFinished: boolean }) => {
+    const emptyVillagers = createEmptyVillagerDistribution();
+    const hasStarted =
+      actions.length > 0 || !villagersAreEqual(currentVillagers, emptyVillagers);
+    const isDarkAge = currentCheckpointType === "dark_age";
+    const millName = getMillName(civilization);
+    const isMillSkipped =
+      isPhaseFinished &&
+      hasStarted &&
+      isDarkAge &&
+      !isMillMentioned &&
+      [mills, previousMills].every(
+        ({ required, optional }) => required + optional === 0
+      );
+    const animalNotes = getAnimalNotes(checkpointFoodActions);
+
+    const foodNote = joinNotes(
+      mergeNotes([
+        { required: openingFoodNote ? [openingFoodNote] : [], optional: [] },
+        animalNotes.food,
+        { required: isMillSkipped ? [`Skip ${millName}`] : [], optional: [] },
+        formatCamps(millName, mills, previousMills, isDarkAge),
+        {
+          required: formatFarmChanges(
+            { seeded: seededFarms.required, reused: mostRequiredReusedFarms },
+            previousFarms
+          ),
+          optional: formatFarmChanges(
+            {
+              seeded: seededFarms.optional,
+              reused: mostReusedFarms - mostRequiredReusedFarms,
+            },
+            {
+              required: previousFarms.required + seededFarms.required,
+              optional: previousFarms.optional,
+            }
+          ),
+        },
+      ])
+    );
+    const goldNote = joinNotes(animalNotes.gold);
+    const woodNote = getWoodNote();
+
+    const previousVillagers = checkpoints.at(-1)?.villagers ?? emptyVillagers;
+    const hasContent =
+      !villagersAreEqual(currentVillagers, previousVillagers) ||
+      actions.length > 0 ||
+      foodNote !== undefined ||
+      goldNote !== undefined ||
+      woodNote !== undefined;
+
+    if (hasContent) {
+      checkpoints.push({
+        type: currentCheckpointType,
+        villagers: {
+          ...currentVillagers,
+          ...(foodNote && { foodNote }),
+          ...(goldNote && { goldNote }),
+          ...(woodNote && { woodNote }),
+        },
+        genericNotes: consolidateChronologicalActions(actions),
+      });
+    }
+
+    previousFarms.required += seededFarms.required;
+    previousFarms.optional += seededFarms.optional;
+    previousLumberCamps.required += lumberCamps.required;
+    previousLumberCamps.optional += lumberCamps.optional;
+    previousMills.required += mills.required;
+    previousMills.optional += mills.optional;
+    isInitialWoodNoted = initialWoodVillagers !== undefined;
+    openingFoodNote = undefined;
+    actions = [];
+    mills = createSplitCount();
+    lumberCamps = createSplitCount();
+    seededFarms = createSplitCount();
+    farmersOnReusedFarms = createSplitCount();
+    mostRequiredReusedFarms = 0;
+    mostReusedFarms = 0;
+    checkpointFoodActions = createEmptyFoodActions();
+  };
+
+  steps.forEach((step, stepIndex) => {
+    if (stepIndex === branchStartIndex) {
+      finishCheckpoint({ isPhaseFinished: false });
+      checkpointCountAtBranchStart = checkpoints.length;
+    }
+
+    const totalVillagers =
+      step.resources.food +
+      step.resources.wood +
+      step.resources.gold +
+      step.resources.stone +
+      step.resources.build;
+
+    if (totalVillagers > 0) {
+      captureOpeningFoodNote(step);
+      currentVillagers = getVillagersFromResources(step.resources);
+    }
+
+    if (step.type === "ageUp") {
+      finishCheckpoint({ isPhaseFinished: true });
+      currentCheckpointType = getTransitionType(step.age);
+      if (step.optional) {
+        actions.push({
+          stepIndex,
+          type: "note",
+          content: `Advance to ${getAgeLabel(step.age)}`,
+          optional: true,
+        });
       }
       return;
     }
 
-    const foodCountBeforeNonFood =
-      maxFoodBeforeNonFood > 0 ? maxFoodBeforeNonFood : food;
-    const note = formatOpeningFoodNote(foodCountBeforeNonFood);
-
-    if (note) {
-      openingFoodNote = note;
-    }
-    hasCapturedOpeningFood = true;
-  };
-
-  const consumeOpeningFoodNote = (): string | undefined => {
-    if (openingFoodNoteApplied || !openingFoodNote) {
-      return undefined;
-    }
-    openingFoodNoteApplied = true;
-    return openingFoodNote;
-  };
-
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    state.currentStepIndex = i;
-
-    // Skip decision steps in linear checkpoint conversion
-    if (step.type === "decision") {
-      continue;
-    }
-
-    // Note: Barracks and mill tracking is now done in preprocessing phase
-
-    // Track farm seeding
-    if (isFarmSeedingStep(step)) {
-      const farmCount = getFarmCountFromStep(step);
-      checkpointFarmsSeeded += farmCount;
-      // Track if farms are optional (all contributions must be optional to mark as optional)
-      if (step.optional && checkpointFarmsSeeded === farmCount) {
-        checkpointFarmsOptional = true;
-      } else if (!step.optional) {
-        checkpointFarmsOptional = false;
+    if (step.type === "newAge") {
+      const ageType = getAgeType(step.age);
+      // Some builds list the same age twice, which must not split the checkpoint
+      if (ageType !== currentCheckpointType) {
+        finishCheckpoint({ isPhaseFinished: true });
+        currentCheckpointType = ageType;
       }
+      return;
     }
+
+    const farmChanges = getFarmChanges(step, farms);
+    farms = farmChanges.farms;
+    addToSplitCount(seededFarms, farmChanges.seeded, step.optional);
+
+    // Villagers who leave and return again are only counted once
+    const leavingFarmers = countLeavingFarmers(step);
+    const leavingOptionalFarmers = Math.min(
+      leavingFarmers,
+      farmersOnReusedFarms.optional
+    );
+    farmersOnReusedFarms = {
+      required: Math.max(
+        0,
+        farmersOnReusedFarms.required - leavingFarmers + leavingOptionalFarmers
+      ),
+      optional: farmersOnReusedFarms.optional - leavingOptionalFarmers,
+    };
+    addToSplitCount(farmersOnReusedFarms, farmChanges.reused, step.optional);
+    mostRequiredReusedFarms = Math.max(
+      mostRequiredReusedFarms,
+      farmersOnReusedFarms.required
+    );
+    mostReusedFarms = Math.max(
+      mostReusedFarms,
+      farmersOnReusedFarms.required + farmersOnReusedFarms.optional
+    );
 
     // Track wildlife-related food actions
     if (step.type === "lure") {
@@ -1048,530 +963,83 @@ export function convertStepsToCheckpoints(
             ? "push"
             : "villagers";
 
-        if (targetAnimal === "deer" && normalizedMethod === "push") {
-          const pushCount = extractPositiveCount(rawCount, 1);
-          if (pushCount > 0) {
-            checkpointFoodActions.pushDeer += pushCount;
-            // Track if this is optional (all contributions must be optional to mark as optional)
-            if (step.optional && checkpointFoodActions.pushDeer === pushCount) {
-              checkpointFoodActions.pushDeerOptional = true;
-            } else if (!step.optional) {
-              checkpointFoodActions.pushDeerOptional = false;
-            }
-          }
-        } else {
-          const takeCount = extractPositiveCount(rawCount, 1);
-          if (takeCount > 0) {
-            checkpointFoodActions.takeAssignments[targetAnimal] += takeCount;
-            // Track if this is optional (all contributions must be optional to mark as optional)
-            if (step.optional && checkpointFoodActions.takeAssignments[targetAnimal] === takeCount) {
-              checkpointFoodActions.takeAssignmentsOptional[targetAnimal] = true;
-            } else if (!step.optional) {
-              checkpointFoodActions.takeAssignmentsOptional[targetAnimal] = false;
-            }
-          }
-        }
-      }
-    }
-
-    if (step.type === "newVillagers") {
-      const target = normalizeFoodSource(
-        (step as unknown as { task?: string }).task
-      );
-      if (target) {
-        const assignCount = extractPositiveCount(
-          (step as unknown as { count?: number | string }).count,
-          1
+        const isPushed = targetAnimal === "deer" && normalizedMethod === "push";
+        addToSplitCount(
+          isPushed
+            ? checkpointFoodActions.pushDeer
+            : checkpointFoodActions.takeAssignments[targetAnimal],
+          extractPositiveCount(rawCount, 1),
+          step.optional
         );
-        if (assignCount > 0) {
-          checkpointFoodActions.takeAssignments[target] += assignCount;
-          // Track if this is optional
-          if (step.optional && checkpointFoodActions.takeAssignments[target] === assignCount) {
-            checkpointFoodActions.takeAssignmentsOptional[target] = true;
-          } else if (!step.optional) {
-            checkpointFoodActions.takeAssignmentsOptional[target] = false;
-          }
-        }
       }
     }
 
-    if (step.type === "moveVillagers") {
-      const destination = normalizeFoodSource(
-        (step as unknown as { to?: string }).to
+    if (step.type === "newVillagers" || step.type === "moveVillagers") {
+      const source = normalizeFoodSource(
+        step.type === "newVillagers" ? step.task : step.to
       );
-      if (destination) {
-        const moveCount = extractPositiveCount(
-          (step as unknown as { count?: number | string }).count,
-          1
+      if (source) {
+        addToSplitCount(
+          checkpointFoodActions.takeAssignments[source],
+          extractPositiveCount(step.count, 1),
+          step.optional
         );
-        if (moveCount > 0) {
-          checkpointFoodActions.takeAssignments[destination] += moveCount;
-          // Track if this is optional
-          if (step.optional && checkpointFoodActions.takeAssignments[destination] === moveCount) {
-            checkpointFoodActions.takeAssignmentsOptional[destination] = true;
-          } else if (!step.optional) {
-            checkpointFoodActions.takeAssignmentsOptional[destination] = false;
-          }
-        }
       }
     }
 
-    // Track mill building (only for non-age transition steps)
-    if (step.type !== "ageUp" && step.type !== "newAge") {
-      if (hasMillInStep(step, civilization)) {
-        state.currentCheckpointHasMill = true;
-      }
+    addToSplitCount(mills, countMillsInStep(step, civilization), step.optional);
+    if (step.type === "custom" && MILL_PATTERN.test(step.text ?? "")) {
+      isMillMentioned = true;
     }
 
-    // Track wood assignments for current age (before ageUp)
-    if (
-      step.type !== "ageUp" &&
-      step.type !== "newAge" &&
-      isWoodAssignmentStep(step)
-    ) {
-      const woodCount = getWoodCountFromStep(step);
-      if (woodCount > 0 && woodTranches.length === 0) {
-        woodTranches.push(woodCount);
-      }
-    }
+    initialWoodVillagers ??= countVillagersSentToWood(step) || undefined;
 
-    // Track resource allocations
-    const totalVillagers =
-      step.resources.food +
-      step.resources.wood +
-      step.resources.gold +
-      step.resources.stone +
-      step.resources.build;
+    const stepLumberCamps = countBuildingsInStep(step, "lumberCamp");
+    addToSplitCount(lumberCamps, stepLumberCamps, step.optional);
 
-    if (totalVillagers > 0) {
-      captureOpeningFoodNote(step);
-      currentVillagers = updateVillagersFromResources(
-        currentVillagers,
-        step.resources
-      );
-    }
-
-    // Track dark age lumber camps before age up
-    if (
-      state.currentCheckpointType === "dark_age" &&
-      step.type !== "ageUp" &&
-      step.type !== "newAge"
-    ) {
-      state.dark_ageLumberCampCount += countBuildingTypeFromStep(
+    actions.push(
+      ...extractBuildingsFromStep(
         step,
-        "lumberCamp"
-      );
-    }
-
-    // Accumulate actions for all non-age steps
-    if (step.type !== "ageUp" && step.type !== "newAge") {
-      const stepBuildings = extractBuildingsFromStep(
-        step,
-        state.currentCheckpointType,
         civilization,
-        state.currentStepIndex,
-        state.firstBarracksStepIndex,
-        state.firstMillStepIndex
-      );
-      if (stepBuildings.length > 0) {
-        state.chronologicalActions.push(...stepBuildings);
-      }
-
-      const stepResearch = extractResearchFromStep(step, state.currentStepIndex);
-      if (stepResearch.length > 0) {
-        state.chronologicalActions.push(...stepResearch);
-      }
-
-      const stepUnits = extractUnitsFromStep(step, state.currentStepIndex);
-      if (stepUnits.length > 0) {
-        state.chronologicalActions.push(...stepUnits);
-      }
-
-      const stepNotes = extractNotesFromStep(step, state.currentStepIndex);
-      if (stepNotes.length > 0) {
-        state.chronologicalActions.push(...stepNotes);
-      }
-    }
-
-    // Handle age transitions
-    if (step.type === "ageUp") {
-      // Create checkpoint for current age if villagers changed or we have content
-      const villagersChanged = !villagersAreEqual(
-        currentVillagers,
-        lastAgeVillagers
-      );
-      const hasActions = state.chronologicalActions.length > 0;
-
-      if (
-        (villagersChanged || hasActions) &&
-        state.lastCheckpointCreated !== state.currentCheckpointType
-      ) {
-        // Generate food note (farms and mill logic)
-        const { foodNote: baseFoodNote, newTotalFarms } = generateFoodNote(
-          state.currentCheckpointType,
-          checkpointFarmsSeeded,
-          totalFarmsSeeded,
-          state.currentCheckpointHasMill,
-          state.hasEverBuiltMill,
-          civilization,
-          checkpointFarmsOptional
-        );
-        totalFarmsSeeded = newTotalFarms;
-        checkpointFarmsSeeded = 0;
-        checkpointFarmsOptional = false;
-        const openingFoodNoteForCheckpoint = consumeOpeningFoodNote();
-        const { foodNote: combinedFoodNote, goldNote: combinedGoldNote } = buildResourceNotes(
-          baseFoodNote,
-          checkpointFoodActions,
-          openingFoodNoteForCheckpoint
-        );
-
-        // Update mill history after generating food note
-        if (state.currentCheckpointHasMill) {
-          state.hasEverBuiltMill = true;
-        }
-
-        // Generate wood note if wood assignments exist in this age
-        let woodNote: string | undefined = undefined;
-        if (
-          woodTranches.length > 0 &&
-          state.currentCheckpointType === "dark_age"
-        ) {
-          const initialWoodVillagers = woodTranches[0];
-          const finalWoodVillagers = currentVillagers.wood;
-          if (initialWoodVillagers !== finalWoodVillagers) {
-            woodNote = toTitleCaseLabel(`${initialWoodVillagers} initially`);
-          }
-        }
-
-        // Add lumber camp info for dark age if 2 or more
-        if (
-          state.currentCheckpointType === "dark_age" &&
-          state.dark_ageLumberCampCount >= 2
-        ) {
-          if (woodNote) {
-            woodNote += `; ${toTitleCaseLabel(`build ${state.dark_ageLumberCampCount} lumber camps`)}`;
-          } else {
-            woodNote = toTitleCaseLabel(`Build ${state.dark_ageLumberCampCount} lumber camps`);
-          }
-        }
-
-        // Consolidate actions in chronological order
-        const allNotes = consolidateChronologicalActions(state.chronologicalActions);
-        const villagersWithNotes = {
-          ...currentVillagers,
-          ...(combinedFoodNote && { foodNote: combinedFoodNote }),
-          ...(combinedGoldNote && { goldNote: combinedGoldNote }),
-          ...(woodNote && { woodNote }),
-        };
-
-        checkpoints.push({
-          type: state.currentCheckpointType,
-          villagers: villagersWithNotes,
-          genericNotes: allNotes,
-        });
-        state.lastCheckpointCreated = state.currentCheckpointType;
-        lastAgeVillagers = { ...currentVillagers };
-        state.chronologicalActions = [];
-        state.currentCheckpointHasMill = false; // Reset mill flag
-        woodTranches = []; // Reset wood tranches after creating age checkpoint
-        checkpointFoodActions = createEmptyFoodActions();
-      }
-
-      // Extract actions from the ageUp step itself
-      const transitionBuildings = extractBuildingsFromStep(
-        step,
-        state.currentCheckpointType,
-        civilization,
-        state.currentStepIndex,
-        state.firstBarracksStepIndex,
-        state.firstMillStepIndex
-      );
-      if (transitionBuildings.length > 0) {
-        state.chronologicalActions.push(...transitionBuildings);
-      }
-
-      // Check for mills in the ageUp step itself
-      if (hasMillInStep(step, civilization)) {
-        state.currentCheckpointHasMill = true;
-      }
-
-      const transitionResearch = extractResearchFromStep(step, state.currentStepIndex);
-      if (transitionResearch.length > 0) {
-        state.chronologicalActions.push(...transitionResearch);
-      }
-
-      const transitionUnits = extractUnitsFromStep(step, state.currentStepIndex);
-      if (transitionUnits.length > 0) {
-        state.chronologicalActions.push(...transitionUnits);
-      }
-
-      const transitionNotes = extractNotesFromStep(step, state.currentStepIndex);
-      if (transitionNotes.length > 0) {
-        state.chronologicalActions.push(...transitionNotes);
-      }
-
-      // Set transition age
-      switch (step.age) {
-        case "feudalAge":
-          state.currentCheckpointType = "dark_age_to_feudal_age";
-          break;
-        case "castleAge":
-          state.currentCheckpointType = "feudal_age_to_castle_age";
-          break;
-        case "imperialAge":
-          state.currentCheckpointType = "castle_age_to_imperial_age";
-          break;
-      }
-
-      // Remember this transition in case it's the last step
-      pendingTransition = step.age;
-    } else if (step.type === "newAge") {
-      // At the end of transition, check if villagers changed from last checkpoint
-      const villagersChanged = !villagersAreEqual(
-        currentVillagers,
-        lastTransitionVillagers
-      );
-      const hasActions = state.chronologicalActions.length > 0;
-
-      if (villagersChanged || hasActions) {
-        // Generate food note (farms and mill logic) - transition phases don't handle mill logic
-        const { foodNote: baseFoodNote, newTotalFarms } = generateFoodNote(
-          state.currentCheckpointType,
-          checkpointFarmsSeeded,
-          totalFarmsSeeded,
-          state.currentCheckpointHasMill,
-          state.hasEverBuiltMill,
-          civilization,
-          checkpointFarmsOptional
-        );
-        totalFarmsSeeded = newTotalFarms;
-        checkpointFarmsSeeded = 0;
-        checkpointFarmsOptional = false;
-        const openingFoodNoteForCheckpoint = consumeOpeningFoodNote();
-        const { foodNote: combinedFoodNote, goldNote: combinedGoldNote } = buildResourceNotes(
-          baseFoodNote,
-          checkpointFoodActions,
-          openingFoodNoteForCheckpoint
-        );
-
-        // Update mill history after generating food note
-        if (state.currentCheckpointHasMill) {
-          state.hasEverBuiltMill = true;
-        }
-
-        // Consolidate actions in chronological order
-        const allNotes = consolidateChronologicalActions(state.chronologicalActions);
-        const villagersWithNote = {
-          ...currentVillagers,
-          ...(combinedFoodNote && { foodNote: combinedFoodNote }),
-          ...(combinedGoldNote && { goldNote: combinedGoldNote }),
-        };
-
-        // Find the previous step to get the transition type
-        const prevAgeUpStep = steps
-          .slice(0, i)
-          .reverse()
-          .find((s) => s.type === "ageUp");
-        if (prevAgeUpStep) {
-          checkpoints.push({
-            type: mapAgeToTransitionType(prevAgeUpStep.age),
-            villagers: villagersWithNote,
-            genericNotes: allNotes,
-          });
-          lastTransitionVillagers = { ...currentVillagers };
-          state.chronologicalActions = [];
-          state.currentCheckpointHasMill = false; // Reset mill flag
-          checkpointFoodActions = createEmptyFoodActions();
-        }
-      }
-
-      // Clear pending transition since it's been handled
-      pendingTransition = null;
-
-      // Update to target age
-      switch (step.age) {
-        case "feudalAge":
-          state.currentCheckpointType = "feudal_age";
-          break;
-        case "castleAge":
-          state.currentCheckpointType = "castle_age";
-          break;
-        case "imperialAge":
-          state.currentCheckpointType = "imperial_age";
-          break;
-      }
-    }
-  }
-
-  // Handle pending transition checkpoint (when ageUp is the last step)
-  if (pendingTransition) {
-    const villagersChanged = !villagersAreEqual(
-      currentVillagers,
-      lastTransitionVillagers
+        stepIndex,
+        firstMillStepIndex
+      ),
+      ...extractResearchFromStep(step, stepIndex),
+      ...extractUnitsFromStep(step, stepIndex),
+      ...extractNotesFromStep(step, stepIndex)
     );
-    const hasActions = state.chronologicalActions.length > 0;
+  });
 
-    if (villagersChanged || hasActions) {
-      // Generate food note (farms and mill logic) - transition phases don't handle mill logic
-      const { foodNote: baseFoodNote, newTotalFarms } = generateFoodNote(
-        state.currentCheckpointType,
-        checkpointFarmsSeeded,
-        totalFarmsSeeded,
-        state.currentCheckpointHasMill,
-        state.hasEverBuiltMill,
-        civilization,
-        checkpointFarmsOptional
-      );
-      totalFarmsSeeded = newTotalFarms;
-      checkpointFarmsSeeded = 0;
-      checkpointFarmsOptional = false;
-      const openingFoodNoteForCheckpoint = consumeOpeningFoodNote();
-      const { foodNote: combinedFoodNote, goldNote: combinedGoldNote } = buildResourceNotes(
-        baseFoodNote,
-        checkpointFoodActions,
-        openingFoodNoteForCheckpoint
-      );
+  finishCheckpoint({ isPhaseFinished: !continuesInBranches });
 
-      // Update mill history after generating food note
-      if (state.currentCheckpointHasMill) {
-        state.hasEverBuiltMill = true;
-      }
-
-      // Consolidate actions in chronological order
-      const allNotes = consolidateChronologicalActions(state.chronologicalActions);
-      const villagersWithNote = {
-        ...currentVillagers,
-        ...(combinedFoodNote && { foodNote: combinedFoodNote }),
-        ...(combinedGoldNote && { goldNote: combinedGoldNote }),
-      };
-
-      checkpoints.push({
-        type: mapAgeToTransitionType(pendingTransition),
-        villagers: villagersWithNote,
-        genericNotes: allNotes,
-      });
-      state.chronologicalActions = [];
-      state.currentCheckpointHasMill = false; // Reset mill flag
-      lastTransitionVillagers = { ...currentVillagers };
-      checkpointFoodActions = createEmptyFoodActions();
-    }
-  }
-
-  // Add final checkpoint for remaining activities in current age
-  const villagersChanged = !villagersAreEqual(
-    currentVillagers,
-    lastAgeVillagers
-  );
-  const hasActions = state.chronologicalActions.length > 0;
-
-  if (
-    (villagersChanged || hasActions) &&
-    state.lastCheckpointCreated !== state.currentCheckpointType
-  ) {
-    // Generate food note (farms and mill logic)
-    const { foodNote: baseFoodNote, newTotalFarms } = generateFoodNote(
-      state.currentCheckpointType,
-      checkpointFarmsSeeded,
-      totalFarmsSeeded,
-      state.currentCheckpointHasMill,
-      state.hasEverBuiltMill,
-      civilization,
-      checkpointFarmsOptional
-    );
-    totalFarmsSeeded = newTotalFarms;
-    checkpointFarmsSeeded = 0;
-    checkpointFarmsOptional = false;
-    const openingFoodNoteForCheckpoint = consumeOpeningFoodNote();
-    const { foodNote: combinedFoodNote, goldNote: combinedGoldNote } = buildResourceNotes(
-      baseFoodNote,
-      checkpointFoodActions,
-      openingFoodNoteForCheckpoint
-    );
-
-    // Update mill history after generating food note
-    if (state.currentCheckpointHasMill) {
-      state.hasEverBuiltMill = true;
-    }
-
-    // Generate wood note if wood assignments exist in this age
-    let woodNote: string | undefined = undefined;
-    if (
-      woodTranches.length > 0 &&
-      state.currentCheckpointType === "dark_age"
-    ) {
-      const initialWoodVillagers = woodTranches[0];
-      const finalWoodVillagers = currentVillagers.wood;
-      if (initialWoodVillagers !== finalWoodVillagers) {
-        woodNote = toTitleCaseLabel(`${initialWoodVillagers} initially`);
-      }
-    }
-
-    // Add lumber camp info for dark age if 2 or more
-    if (
-      state.currentCheckpointType === "dark_age" &&
-      state.dark_ageLumberCampCount >= 2
-    ) {
-      if (woodNote) {
-        woodNote += `; ${toTitleCaseLabel(`build ${state.dark_ageLumberCampCount} lumber camps`)}`;
-      } else {
-        woodNote = toTitleCaseLabel(`Build ${state.dark_ageLumberCampCount} lumber camps`);
-      }
-    }
-
-    // Consolidate actions in chronological order
-    const allNotes = consolidateChronologicalActions(state.chronologicalActions);
-    const villagersWithNotes = {
-      ...currentVillagers,
-      ...(combinedFoodNote && { foodNote: combinedFoodNote }),
-      ...(combinedGoldNote && { goldNote: combinedGoldNote }),
-      ...(woodNote && { woodNote }),
-    };
-
+  // Show the last age change, even when nothing else happens after it
+  const lastShownType = checkpoints.at(-1)?.type ?? "dark_age";
+  if (!continuesInBranches && lastShownType !== currentCheckpointType) {
     checkpoints.push({
-      type: state.currentCheckpointType,
-      villagers: villagersWithNotes,
-      genericNotes: allNotes,
+      type: currentCheckpointType,
+      villagers: { ...currentVillagers },
+      genericNotes: [],
     });
-    checkpointFoodActions = createEmptyFoodActions();
   }
 
-  return checkpoints;
+  return {
+    checkpoints,
+    branchCheckpoints: checkpoints.slice(checkpointCountAtBranchStart),
+  };
 }
 
 function groupStepsByAlternatives(
   steps: BuildOrderStep[]
-): { decisionText?: string; steps: BuildOrderStep[] }[] {
-  const alternatives: { decisionText?: string; steps: BuildOrderStep[] }[] = [];
-  let currentSteps: BuildOrderStep[] = [];
-  let currentDecisionText: string | undefined = undefined;
+): { decisionText: string; steps: BuildOrderStep[] }[] {
+  const alternatives: { decisionText: string; steps: BuildOrderStep[] }[] = [];
 
   steps.forEach((step) => {
     if (step.type === "decision") {
-      // If we have accumulated steps, create an alternative from them
-      if (currentSteps.length > 0) {
-        alternatives.push({
-          decisionText: currentDecisionText,
-          steps: currentSteps,
-        });
-        currentSteps = [];
-      }
-
-      // Set the decision text for the next alternative
-      currentDecisionText = step.text;
+      alternatives.push({ decisionText: step.text, steps: [] });
     } else {
-      // Accumulate non-decision steps
-      currentSteps.push(step);
+      alternatives.at(-1)?.steps.push(step);
     }
   });
-
-  // Add any remaining steps as the final alternative
-  if (currentSteps.length > 0) {
-    alternatives.push({
-      decisionText: currentDecisionText,
-      steps: currentSteps,
-    });
-  }
 
   return alternatives;
 }
@@ -1580,93 +1048,48 @@ export function convertStepsToAlternativeCheckpoints(
   steps: BuildOrderStep[],
   civilization: string
 ): AlternativeCheckpointPath[] {
-  // Validate the full build once before processing alternatives
-  validateAndThrow(steps);
-
-  // Check if build has decision steps
-  const hasDecisions = steps.some((step) => step.type === "decision");
-
-  if (!hasDecisions) {
-    // If no decisions, return single path with all checkpoints
-    return [
-      {
-        checkpoints: convertStepsToCheckpoints(steps, civilization, undefined, {
-          skipValidation: true,
-        }),
-      },
-    ];
-  }
-
-  // Find the first decision point
   const firstDecisionIndex = steps.findIndex(
     (step) => step.type === "decision"
   );
-
-  // Split into common steps (before first decision) and remaining steps
-  const commonSteps = steps.slice(0, firstDecisionIndex);
-  const remainingSteps = steps.slice(firstDecisionIndex);
-
-  // Convert common steps to checkpoints
-  const commonCheckpoints =
-    commonSteps.length > 0
-      ? convertStepsToCheckpoints(commonSteps, civilization, undefined, {
-          skipValidation: true,
-        })
-      : [];
-
-  // Group remaining steps by decision alternatives
-  const alternatives = groupStepsByAlternatives(remainingSteps);
-
-  // Convert each alternative by processing the full sequence (common + alternative)
-  // Helper function to determine the current age state when alternatives begin
-  function findCurrentAgeState(
-    steps: BuildOrderStep[],
-    firstDecisionIndex: number
-  ): "dark_age" | "feudal_age" | "castle_age" | "imperial_age" {
-    let currentAge: "dark_age" | "feudal_age" | "castle_age" | "imperial_age" =
-      "dark_age";
-
-    // Look through steps before the first decision to find the most recent newAge
-    for (let i = 0; i < firstDecisionIndex; i++) {
-      const step = steps[i];
-      if (step.type === "newAge") {
-        switch (step.age) {
-          case "feudalAge":
-            currentAge = "feudal_age";
-            break;
-          case "castleAge":
-            currentAge = "castle_age";
-            break;
-          case "imperialAge":
-            currentAge = "imperial_age";
-            break;
-        }
-      }
-    }
-
-    return currentAge;
+  if (firstDecisionIndex === -1) {
+    return [{ checkpoints: convertStepsToCheckpoints(steps, civilization) }];
   }
 
-  // Determine what age we're in when alternatives start
-  const currentAge = findCurrentAgeState(steps, firstDecisionIndex);
+  validateAndThrow(steps);
 
-  return alternatives.map((alternative) => {
-    // Convert the alternative steps starting from the current age context
-    const alternativeCheckpoints = convertStepsToCheckpoints(
-      alternative.steps,
-      civilization,
-      currentAge,
-      {
-        hasPriorSteps: true,
-        skipValidation: true,
-      }
+  const commonSteps = steps.slice(0, firstDecisionIndex);
+  const alternatives = groupStepsByAlternatives(steps.slice(firstDecisionIndex));
+  const alternativesWithSteps = alternatives.filter(
+    (alternative) => alternative.steps.length > 0
+  );
+  const isMillBuiltInEveryBranch =
+    alternativesWithSteps.length > 0 &&
+    alternativesWithSteps.every((alternative) =>
+      alternative.steps.some(
+        (step) => countMillsInStep(step, civilization) > 0
+      )
     );
+  const { checkpoints: commonCheckpoints } = buildCheckpoints(
+    commonSteps,
+    civilization,
+    {
+      continuesInBranches: alternativesWithSteps.length > 0,
+      isMillBuiltInEveryBranch,
+    }
+  );
 
-    return {
-      decisionText: alternative.decisionText,
-      checkpoints: alternativeCheckpoints,
-      commonCheckpoints:
-        commonCheckpoints.length > 0 ? commonCheckpoints : undefined,
-    };
-  });
+  return alternatives.map((alternative) => ({
+    decisionText: alternative.decisionText,
+    commonCheckpoints,
+    // Each branch is converted together with the steps before it, so that
+    // farm totals, mills and the current age carry over
+    checkpoints:
+      alternative.steps.length > 0
+        ? buildCheckpoints(
+            [...commonSteps, ...alternative.steps],
+            civilization,
+            { branchStartIndex: commonSteps.length }
+          ).branchCheckpoints
+        : [],
+  }));
 }

@@ -14,6 +14,8 @@ import {
 } from "@/lib/stepParser";
 import { pluralize } from "@/lib/pluralization";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
+import { FarmChanges } from "@/lib/stepCounts";
+import { addOptionalPrefix } from "@/lib/text";
 
 const MOVE_TASK_LABELS: Record<
   string,
@@ -38,7 +40,7 @@ const MOVE_TASK_LABELS: Record<
   foodundertc: { singular: "Food Under TC", plural: "Food Under TC" },
 };
 
-function formatMoveTaskLabel(task: string | undefined, count: number): string {
+export function formatMoveTaskLabel(task: string | undefined, count: number): string {
   const normalized = (task || "").trim().toLowerCase();
 
   if (!normalized) {
@@ -63,8 +65,32 @@ function formatMoveTaskLabel(task: string | undefined, count: number): string {
   return pluralize(readable, count);
 }
 
+const WORKER_NAMES: Record<string, string> = {
+  wood: "Lumberjack",
+  berries: "Forager",
+  food: "Forager",
+  gold: "Gold Miner",
+  stone: "Stone Miner",
+  build: "Builder",
+  shorefish: "Fisherman",
+  forward: "Forward Villager",
+};
+
+const TASKS_UNDER_TC = ["sheep", "boar", "foodundertc"];
+
+function formatWorkers(task: string, count: number): string {
+  if (TASKS_UNDER_TC.includes(task)) {
+    return `${pluralize("Villager", count)} under TC`;
+  }
+  if (WORKER_NAMES[task]) {
+    return pluralize(WORKER_NAMES[task], count);
+  }
+  return `${pluralize("Villager", count)} from ${formatMoveTaskLabel(task, 2)}`;
+}
+
 export interface DescribeStepOptions {
   includeAgeTransitions?: boolean;
+  farmChanges?: FarmChanges;
 }
 
 export function describeBuildStep(
@@ -76,8 +102,7 @@ export function describeBuildStep(
   const prefixOptional = (text: string): string => {
     if (!text) return text;
     if (!step.optional) return text;
-    if (/^optional:\s*/i.test(text)) return text;
-    return `Optional: ${text}`;
+    return addOptionalPrefix(text);
   };
 
   switch (step.type) {
@@ -115,45 +140,28 @@ export function describeBuildStep(
     case "moveVillagers": {
       const normalizedFrom = (step.from || "").toLowerCase();
       const normalizedTo = (step.to || "").toLowerCase();
+      const isMoveToFarms = normalizedTo === "farms" || normalizedTo === "farm";
       let moveDescription = "";
 
-      if (normalizedTo === "farms" || normalizedTo === "farm") {
-        const farmText = step.count === 1 ? "Farm" : "Farms";
+      if (isMoveToFarms) {
+        const { seeded, reused } = options.farmChanges ?? {
+          seeded: step.count,
+          reused: 0,
+        };
+        const farmParts: string[] = [];
 
-        if (
-          normalizedFrom === "sheep" ||
-          normalizedFrom === "boar" ||
-          normalizedFrom === "deer"
-        ) {
-          moveDescription = `Seed ${step.count} ${farmText} with Villagers under TC`;
-        } else {
-          let villagerType = "";
-          switch (normalizedFrom) {
-            case "wood":
-              villagerType = "Lumberjack";
-              break;
-            case "berries":
-            case "food":
-              villagerType = "Forager";
-              break;
-            case "gold":
-              villagerType = "Gold Miner";
-              break;
-            case "stone":
-              villagerType = "Stone Miner";
-              break;
-            case "build":
-              villagerType = "Builder";
-              break;
-            default:
-              villagerType = formatMoveTaskLabel(step.from, 1);
-          }
-
-          moveDescription = `Seed ${step.count} ${farmText} with ${pluralize(
-            villagerType,
-            step.count
-          )}`;
+        if (seeded > 0 || reused === 0) {
+          farmParts.push(
+            `Seed ${seeded} ${pluralize("Farm", seeded)} with ${formatWorkers(normalizedFrom, step.count - reused)}`
+          );
         }
+        if (reused > 0) {
+          farmParts.push(
+            `Put ${reused} ${formatWorkers(normalizedFrom, reused)} on Existing ${pluralize("Farm", reused)}`
+          );
+        }
+
+        moveDescription = farmParts.join(" + ");
       } else {
         const fromResourceText = formatMoveTaskLabel(step.from, step.count);
         const toResourceText = formatMoveTaskLabel(step.to, step.count);
@@ -161,8 +169,13 @@ export function describeBuildStep(
         moveDescription = `${step.count} ${fromResourceText} → ${toResourceText}`;
       }
 
-      if (step.buildings && step.buildings.length > 0) {
-        const buildingText = step.buildings
+      // Farms are already part of the text when villagers are moved to them
+      const buildings = (step.buildings ?? []).filter(
+        (building) => !isMoveToFarms || building.type !== "farm"
+      );
+
+      if (buildings.length > 0) {
+        const buildingText = buildings
           .map((b) => {
             const buildingName =
               b.type === "archeryRange" ? "Range" : getBuildingLabel(b.type);
@@ -188,8 +201,12 @@ export function describeBuildStep(
       }
 
       if (animal === "deer") {
-        const pushCount = Math.max(Number(lureStep.count) || 1, 1);
-        return prefixOptional(`Push ${pushCount} Deer With Your Scout`);
+        const count = Math.max(Number(lureStep.count) || 1, 1);
+        return prefixOptional(
+          lureStep.method === "villagers"
+            ? `Take Deer with ${count} ${pluralize("Villager", count)}`
+            : `Push ${count} Deer With Your Scout`
+        );
       }
 
       return prefixOptional(
@@ -204,9 +221,10 @@ export function describeBuildStep(
       const ageName = getAgeLabel(step.age);
 
       if (step.age === "feudalAge") {
-        return prefixOptional(
-          `Research ${currentVillagerCount + 1} Pop ${ageName}`
-        );
+        // The population is unknown when the opening is only described in text
+        const population =
+          currentVillagerCount > 0 ? `${currentVillagerCount + 1} Pop ` : "";
+        return prefixOptional(`Research ${population}${ageName}`);
       }
       return prefixOptional(`Research ${ageName}`);
     }

@@ -8,6 +8,7 @@ import EmptyState from "@/components/EmptyState";
 import ResourceIcon from "@/components/ResourceIcon";
 import Image from "next/image";
 import { validateBuildOrder } from "@/lib/buildValidation";
+import { getFarmChangesByStep } from "@/lib/stepCounts";
 import ValidationWarnings from "@/components/ValidationWarnings";
 
 interface BuildDisplayProps {
@@ -42,8 +43,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     const sections: AgeSection[] = [];
     let currentSteps: BuildOrderStep[] = [];
     let currentSectionTitle = startingAge || "Dark Age";
-    let isInTransition = false;
-    let transitionTitle = "";
+    let isInTransition = currentSectionTitle.startsWith("Advance to");
 
     steps.forEach((step) => {
       if (step.type === "ageUp") {
@@ -55,13 +55,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
         currentSteps = [];
 
         // Start transition phase
-        transitionTitle =
-          step.age === "feudalAge"
-            ? "Advance to Feudal Age"
-            : step.age === "castleAge"
-              ? "Advance to Castle Age"
-              : "Advance to Imperial Age";
-        currentSectionTitle = transitionTitle;
+        currentSectionTitle = `Advance to ${getAgeTitle(step.age)}`;
         isInTransition = true;
       } else if (step.type === "newAge") {
         // End transition phase, save "Advance to [Age]" section
@@ -75,12 +69,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
         }
 
         // Start actual age section
-        currentSectionTitle =
-          step.age === "feudalAge"
-            ? "Feudal Age"
-            : step.age === "castleAge"
-              ? "Castle Age"
-              : "Imperial Age";
+        currentSectionTitle = getAgeTitle(step.age);
         isInTransition = false;
       } else {
         // Regular step - add to current accumulation
@@ -88,8 +77,8 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
       }
     });
 
-    // Add any remaining steps
-    if (currentSteps.length > 0) {
+    // Add any remaining steps, or only the title when the last step reaches an age
+    if (currentSteps.length > 0 || steps.at(-1)?.type === "newAge") {
       sections.push({
         title: currentSectionTitle,
         steps: currentSteps,
@@ -104,13 +93,10 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     let currentAge = "Dark Age";
 
     steps.forEach((step) => {
-      if (step.type === "newAge") {
-        currentAge =
-          step.age === "feudalAge"
-            ? "Feudal Age"
-            : step.age === "castleAge"
-              ? "Castle Age"
-              : "Imperial Age";
+      if (step.type === "ageUp") {
+        currentAge = `Advance to ${getAgeTitle(step.age)}`;
+      } else if (step.type === "newAge") {
+        currentAge = getAgeTitle(step.age);
       }
     });
 
@@ -127,41 +113,31 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     const stepsBeforeFirstDecision = steps.slice(0, firstDecisionIndex);
     const ageAtFirstDecision = getCurrentAge(stepsBeforeFirstDecision);
 
-    if (stepsBeforeFirstDecision.length > 0) {
-      alternatives.push({ sections: groupStepsByAge(stepsBeforeFirstDecision) });
-    }
-
-    let currentSteps: BuildOrderStep[] = [];
-    let currentDecisionText: string | undefined = undefined;
+    const branches: { decisionText: string; steps: BuildOrderStep[] }[] = [];
 
     steps.slice(firstDecisionIndex).forEach((step) => {
       if (step.type === "decision") {
-        // If we have accumulated steps, create an alternative from them
-        if (currentSteps.length > 0) {
-          const sections = groupStepsByAge(currentSteps, ageAtFirstDecision);
-          alternatives.push({
-            decisionText: currentDecisionText,
-            sections: sections,
-          });
-          currentSteps = [];
-        }
-
-        // Set the decision text for the next alternative
-        currentDecisionText = step.text;
+        branches.push({ decisionText: step.text, steps: [] });
       } else {
-        // Accumulate non-decision steps
-        currentSteps.push(step);
+        branches.at(-1)?.steps.push(step);
       }
     });
 
-    // Add any remaining steps as the final alternative
-    if (currentSteps.length > 0) {
-      const sections = groupStepsByAge(currentSteps, ageAtFirstDecision);
-      alternatives.push({
-        decisionText: currentDecisionText,
-        sections: sections,
-      });
+    // Branches repeat the current age, so the shared steps don't end on its title
+    const hasBranchSteps = branches.some((branch) => branch.steps.length > 0);
+    const sharedSections = groupStepsByAge(stepsBeforeFirstDecision).filter(
+      (section) => section.steps.length > 0 || !hasBranchSteps
+    );
+    if (sharedSections.length > 0) {
+      alternatives.push({ sections: sharedSections });
     }
+
+    branches.forEach((branch) => {
+      alternatives.push({
+        decisionText: branch.decisionText,
+        sections: groupStepsByAge(branch.steps, ageAtFirstDecision),
+      });
+    });
 
     return alternatives;
   };
@@ -190,6 +166,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     : null;
   const ageSections = hasDecisions ? null : groupStepsByAge(build.build);
   const usedResources = getUsedResources(build.build);
+  const farmChangesByStep = getFarmChangesByStep(build.build);
 
   // Check which specific resources changed compared to previous step
   const getResourceVisibility = (
@@ -368,6 +345,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
                 index={stepIndex}
                 usedResources={usedResources}
                 currentVillagerCount={currentVillagerCount}
+                farmChanges={farmChangesByStep.get(step)}
                 resourceVisibility={resourceVisibility}
               />
             );
@@ -425,5 +403,16 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
         })()}
       </div>
     );
+  }
+}
+
+function getAgeTitle(age: string): string {
+  switch (age) {
+    case "feudalAge":
+      return "Feudal Age";
+    case "castleAge":
+      return "Castle Age";
+    default:
+      return "Imperial Age";
   }
 }

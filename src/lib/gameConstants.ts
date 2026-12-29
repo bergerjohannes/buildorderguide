@@ -40,10 +40,15 @@ export const GAME_CONSTANTS: GameConstants = {
   animals: sortByLabel(normalizeItems(rawGameConstants.animals)),
 };
 
+// Some older builds use a different capitalization, e.g. "TwoManSaw"
+export function isSameTechnology(firstTech: string, secondTech: string): boolean {
+  return firstTech.toLowerCase() === secondTech.toLowerCase();
+}
+
 // Utility functions to get labels by value
 export function getTechnologyLabel(value: string): string {
   if (value === "beardedAxe") return "Bearded Axe (retired)";
-  const tech = GAME_CONSTANTS.technologies.find(t => t.value === value);
+  const tech = GAME_CONSTANTS.technologies.find(t => isSameTechnology(t.value, value));
   return tech ? tech.label : value.charAt(0).toUpperCase() + value.slice(1);
 }
 

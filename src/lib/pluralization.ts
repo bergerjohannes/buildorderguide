@@ -5,7 +5,6 @@
 const IRREGULAR_PLURALS: Record<string, string> = {
   "Man-at-Arms": "Men-at-Arms",
   Barracks: "Barracks",
-  Leitis: "Leitis",
 };
 
 /**
@@ -21,8 +20,14 @@ export function pluralize(name: string, count: number = 2): string {
     return IRREGULAR_PLURALS[name];
   }
 
-  // Collective names stay the same, e.g. "Light Cavalry" or "Flemish Militia"
-  if (/(Cavalry|Militia)$/.test(name)) {
+  // Only the noun changes in names like "Konnik (Dismounted)"
+  const qualifiedName = name.match(/^(.+) (\(.+\))$/);
+  if (qualifiedName) {
+    return `${pluralize(qualifiedName[1], count)} ${qualifiedName[2]}`;
+  }
+
+  // Some names stay the same, e.g. "Light Cavalry", "Flemish Militia" or "Elite Leitis"
+  if (/(Cavalry|Militia|Leitis)$/.test(name)) {
     return name;
   }
 

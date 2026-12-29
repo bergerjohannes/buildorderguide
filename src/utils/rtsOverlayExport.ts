@@ -1,8 +1,10 @@
 import { Build } from "@/types/build";
-import { BuildOrderStep } from "@/types/buildFormat";
+import { Building, BuildOrderStep } from "@/types/buildFormat";
 import { getAgeLabel, getBuildingLabel, getTechnologyLabel, getUnitLabel } from "@/lib/gameConstants";
 import { pluralize } from "@/lib/pluralization";
 import { convertTaskToReadableText } from "@/lib/stepParser";
+import { recalculateStepResources } from "@/lib/stepResources";
+import { addOptionalPrefix } from "@/lib/text";
 
 /** Get the images conversion dictionary.
  * 
@@ -71,6 +73,8 @@ function getImagesDictionary(): Record<string, string> {
         'fish traps': 'dock/Fish_trap_aoe2DE.png',
         'palisade': 'defensive_structures/Palisade_wall_aoe2de.png',
         'palisades': 'defensive_structures/Palisade_wall_aoe2de.png',
+        'palisade wall': 'defensive_structures/Palisade_wall_aoe2de.png',
+        'palisade walls': 'defensive_structures/Palisade_wall_aoe2de.png',
         'wall': 'defensive_structures/Palisade_wall_aoe2de.png',
         'walls': 'defensive_structures/Palisade_wall_aoe2de.png',
         'stone wall': 'defensive_structures/Stone_wall_aoe2de.png',
@@ -599,16 +603,29 @@ const isIdenticalResources = (resourcesA: Record<string, number>, resourcesB: Re
         (resourcesA.builder === resourcesB.builder);
 }
 
+const getBuildingsText = (buildings: Building[]): string =>
+    `Build ${buildings.map(b => `${b.count} ${getBuildingLabel(b.type)}`).join(" + ")}`;
+
+// Villagers can also construct buildings in the same step
+const addBuildingsText = (text: string, buildings?: Building[]): string =>
+    buildings && buildings.length > 0 ? `${text} + ${getBuildingsText(buildings)}` : text;
+
 // Helper to get text representation of a step. Uses the readable names, as these
 // are the ones the images dictionary can match.
 const getStepText = (step: BuildOrderStep): string => {
     switch (step.type) {
         case "newVillagers":
-            return `Create ${step.count} ${pluralize("villager", step.count)} on ${convertTaskToReadableText(step.task)}`;
+            return addBuildingsText(
+                `Create ${step.count} ${pluralize("villager", step.count)} on ${convertTaskToReadableText(step.task)}`,
+                step.buildings
+            );
         case "moveVillagers":
-            return `Move ${step.count} ${pluralize("villager", step.count)} from ${convertTaskToReadableText(step.from)} to ${convertTaskToReadableText(step.to)}`;
+            return addBuildingsText(
+                `Move ${step.count} ${pluralize("villager", step.count)} from ${convertTaskToReadableText(step.from)} to ${convertTaskToReadableText(step.to)}`,
+                step.buildings
+            );
         case "lure":
-            return `Lure ${step.count} ${step.animal}`;
+            return `Lure ${step.count || 1} ${step.animal}`;
         case "research":
             return `Research ${step.tech.map(getTechnologyLabel).join(" + ")}`;
         case "ageUp":
@@ -616,7 +633,7 @@ const getStepText = (step: BuildOrderStep): string => {
         case "newAge":
             return `Reach ${getAgeLabel(step.age)}`;
         case "build":
-            return `Build ${step.buildings.map(b => `${b.count} ${getBuildingLabel(b.type)}`).join(" + ")}`;
+            return getBuildingsText(step.buildings);
         case "custom":
             return step.text;
         case "trade":
@@ -663,7 +680,7 @@ export const exportForRTSOverlay = async (build: Build): Promise<void> => {
     }
 
     // obtain the BO steps
-    const steps = build.build || [];
+    const steps = recalculateStepResources(build.build || []);
     const stepsCount = steps.length;
 
     let currentAge = 1; // start in first Age (Dark Age)
@@ -684,9 +701,25 @@ export const exportForRTSOverlay = async (build: Build): Promise<void> => {
     let newAgeFlag = false; // true when step type is 'newAge' (only used for next step)
     let newStepAge = false; // true to use a new step following 'ageUp' or 'newAge'
 
+    // age and transition when the branches start, as each one continues from there
+    let branchStart: { currentAge: number; ageUpFlag: boolean; newAgeFlag: boolean } | null = null;
+
     // loop on all the steps
     for (let i = 0; i < stepsCount; i++) {
         const step = steps[i];
+
+        if (step.type === 'decision') {
+            if (branchStart === null) {
+                branchStart = { currentAge, ageUpFlag, newAgeFlag };
+            }
+            else { // next alternative, so continue from the shared steps
+                ({ currentAge, ageUpFlag, newAgeFlag } = branchStart);
+            }
+
+            // always start a new step, so alternatives do not change the steps before them
+            newStepAge = true;
+            previousResources = { wood: -1, food: -1, gold: -1, stone: -1, builder: -1 };
+        }
 
         // resources
         const resources = step.resources || {
@@ -723,13 +756,22 @@ export const exportForRTSOverlay = async (build: Build): Promise<void> => {
             ageUpFlag = false;
             newAgeFlag = true;
             newStepAge = true;
-            continue; // skip (nothing to add)
+
+            // only noted when nothing follows, as the next step shows the age otherwise
+            const nextStep = steps[i + 1];
+            const isPathEnd = !nextStep || (nextStep.type === 'decision' && branchStart !== null);
+            if (!isPathEnd) {
+                continue;
+            }
         }
 
         // convert note to Overlay format
         let rawNote = trim(getStepText(step));
         if (step.type === 'decision') { // special case for choice
             rawNote = step.text;
+        }
+        else if (step.optional) {
+            rawNote = addOptionalPrefix(rawNote);
         }
         const newNote = convertTxtToIllustrated(rawNote, convertDict, true, 3, []);
 

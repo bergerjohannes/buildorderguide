@@ -2,6 +2,7 @@
 
 import React from "react";
 import { BuildOrderStep } from "@/types/buildFormat";
+import { FarmChanges } from "@/lib/stepCounts";
 import { describeBuildStep } from "@/lib/stepDescriptions";
 
 interface BuildStepRendererProps {
@@ -9,6 +10,7 @@ interface BuildStepRendererProps {
   index: number;
   usedResources: string[];
   currentVillagerCount?: number;
+  farmChanges?: FarmChanges;
   resourceVisibility?: Record<string, boolean>;
 }
 
@@ -17,11 +19,14 @@ export default function BuildStepRenderer({
   index,
   usedResources,
   currentVillagerCount = 3,
+  farmChanges,
   resourceVisibility = {},
 }: BuildStepRendererProps) {
   const [isHovered, setIsHovered] = React.useState(false);
   const resources = step.resources;
-  const description = describeBuildStep(step, index, currentVillagerCount);
+  const description = describeBuildStep(step, index, currentVillagerCount, {
+    farmChanges,
+  });
 
   // Don't render empty rows (like newAge steps)
   if (!description) {

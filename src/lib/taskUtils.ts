@@ -38,6 +38,14 @@ export function normalizeTaskIdentifier(task?: string): string {
   return (task || "").toLowerCase().replace(/[^a-z]/g, "");
 }
 
+export function isSameTask(firstTask: string, secondTask: string): boolean {
+  // Some builds say "farm" instead of "farms"
+  const [first, second] = [firstTask, secondTask].map((task) =>
+    normalizeTaskIdentifier(task).replace(/^farm$/, "farms")
+  );
+  return first === second;
+}
+
 export function taskToResource(task?: string): keyof Resources {
   const normalized = normalizeTaskIdentifier(task);
 

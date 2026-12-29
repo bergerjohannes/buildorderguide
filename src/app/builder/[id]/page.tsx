@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Navigation from "@/components/Navigation";
 import Button from "@/components/Button";
@@ -15,7 +15,7 @@ import BuildView from "@/components/BuildView";
 import { useAuth } from "@/contexts/AuthContext";
 import DatabaseService from "@/lib/database";
 import { Build } from "@/types/build";
-import { BuildOrderStep, LureStep, Resources, Building } from "@/types/buildFormat";
+import { BuildOrderStep, Resources, Building } from "@/types/buildFormat";
 import { getAttributeOptions, translateAttribute } from "@/lib/attributes";
 import civData from "@/data/civData.json";
 import {
@@ -23,6 +23,7 @@ import {
   getBuildingLabel,
   getTaskLabel,
   getTechnologyLabel,
+  isSameTechnology,
   getAgeLabel,
   getUnitLabel,
   getResourceLabel,
@@ -33,9 +34,9 @@ import {
   COLLECT_GOLD_TASK_METADATA,
   COLLECT_GOLD_VARIANTS,
   CollectGoldVariant,
-  getCollectGoldTaskMetadata,
 } from "@/lib/collectGoldTasks";
-import { taskToResource } from "@/lib/taskUtils";
+import { describeBuildStep } from "@/lib/stepDescriptions";
+import { recalculateStepResources } from "@/lib/stepResources";
 import { toTitleCaseLabel } from "@/lib/text";
 import { getBuildStatusLabel, normalizeBuildStatus } from "@/lib/buildStatus";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
@@ -169,11 +170,16 @@ const EXCLUDED_UNIT_VALUES = new Set([
   "warChariotFocusFire",
   "warChariotBarrage",
 ]);
-
-const WAR_CHARIOT_VARIANTS = new Set([
-  "warChariotFocusFire",
-  "warChariotBarrage",
-]);
+const UNIT_OPTIONS = [
+  { value: "", label: "Select unit..." },
+  ...GAME_CONSTANTS.units.filter(
+    ({ value, label }) =>
+      !label.toLowerCase().startsWith("elite") &&
+      !EXCLUDED_UNIT_VALUES.has(value) &&
+      value !== "warChariot"
+  ),
+  { value: "warChariot", label: "War Chariot" },
+];
 
 const MOVE_VILLAGER_ALLOWED_BUILDINGS = [
   "mill",
@@ -184,6 +190,10 @@ const MOVE_VILLAGER_ALLOWED_BUILDINGS = [
   "muleCart",
   "townCenter",
 ] as const;
+const SORTED_MOVE_VILLAGER_BUILDINGS = [...MOVE_VILLAGER_ALLOWED_BUILDINGS].sort(
+  (a, b) => getBuildingLabel(a).localeCompare(getBuildingLabel(b))
+);
+const ALL_BUILDING_TYPES = GAME_CONSTANTS.buildings.map(({ value }) => value);
 
 function isMoveVillagerBuildingAllowed(
   building: string,
@@ -258,17 +268,11 @@ function isBuildingAllowed(
   return true;
 }
 
-function getFilteredAllBuildingsForCivilization(
-  civilization: string | undefined
-): typeof GAME_CONSTANTS.buildings {
-  const allBuildings = GAME_CONSTANTS.buildings;
-  return allBuildings.filter((b) => isBuildingAllowed(b.value, civilization));
-}
-
 const COUNT_OPTIONS = Array.from({ length: 10 }, (_, index) =>
   String(index + 1)
 );
 const COUNT_OPTIONS_WITH_INFINITY = [...COUNT_OPTIONS, "∞"];
+const DEER_COUNT_OPTIONS = COUNT_OPTIONS.slice(0, 5);
 const TRADE_COUNT_OPTIONS = Array.from({ length: 10 }, (_, index) =>
   String((index + 1) * 100)
 );
@@ -290,80 +294,23 @@ const STEP_TYPE_OPTIONS: { value: StepType; label: string }[] = [
 
 const AGE_ORDER = ["darkAge", "feudalAge", "castleAge", "imperialAge"] as const;
 const DEFAULT_AGE = AGE_ORDER[1] ?? "feudalAge";
+// Every build starts in the Dark Age, so it cannot be researched or reached
+const AGE_OPTIONS = GAME_CONSTANTS.ages
+  .filter((age) => age.value !== "darkAge")
+  .map(({ value }) => ({ value, label: getAgeLabel(value) }));
 
-const MAX_NEW_VILLAGER_BUILDINGS = 2;
+// Advancing to an age has its own step
+const RESEARCHABLE_TECHNOLOGIES = GAME_CONSTANTS.technologies
+  .map(({ value }) => value)
+  .filter((tech) => !AGE_ORDER.some((age) => age === tech));
 
 const getDefaultBuildingType = () =>
   GAME_CONSTANTS.buildings[0]?.value || "house";
 
-const normalizeBuildingType = (value?: string) => {
-  if (!value) {
-    return getDefaultBuildingType();
-  }
-
-  const lowerValue = value.toLowerCase();
-  const match = GAME_CONSTANTS.buildings.find(
-    (building) => building.value.toLowerCase() === lowerValue
+function getUnusedBuildingType(buildings: Building[]): string | undefined {
+  return ALL_BUILDING_TYPES.find(
+    (type) => !buildings.some((building) => building.type === type)
   );
-
-  return match ? match.value : getDefaultBuildingType();
-};
-
-function sanitizeNewVillagerBuildings(
-  input: Building[] | undefined,
-  options: { requireAtLeastOne?: boolean } = {}
-): Building[] {
-  const { requireAtLeastOne = false } = options;
-  const seen = new Set<string>();
-  const sanitized: Building[] = [];
-
-  (input || []).forEach((building) => {
-    if (sanitized.length >= MAX_NEW_VILLAGER_BUILDINGS) {
-      return;
-    }
-
-    const type = normalizeBuildingType(building.type);
-    const typeKey = type.toLowerCase();
-
-    if (seen.has(typeKey)) {
-      return;
-    }
-
-    seen.add(typeKey);
-    sanitized.push({
-      type,
-      count: Math.max(1, Number(building.count) || 1),
-    });
-  });
-
-  if (requireAtLeastOne && sanitized.length === 0) {
-    sanitized.push({
-      type: getDefaultBuildingType(),
-      count: 1,
-    });
-  }
-
-  return sanitized;
-}
-
-function areBuildingsEqual(a: Building[] = [], b: Building[] = []): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-
-  return a.every((building, index) => {
-    const other = b[index];
-    if (!other) {
-      return false;
-    }
-
-    const typeA = (building.type || "").toLowerCase();
-    const typeB = (other.type || "").toLowerCase();
-    const countA = Math.max(1, Number(building.count) || 1);
-    const countB = Math.max(1, Number(other.count) || 1);
-
-    return typeA === typeB && countA === countB;
-  });
 }
 
 const createDefaultResources = (): Resources => ({
@@ -393,6 +340,21 @@ const createAgeStep = (
     },
     previousResources
   );
+
+// New steps are added at the end, so they continue the shared steps and the last
+// alternative, but not the alternatives before it
+const getStepsOfLastPath = (steps: BuildOrderStep[]): BuildOrderStep[] => {
+  const firstDecisionIndex = steps.findIndex((step) => step.type === "decision");
+  if (firstDecisionIndex === -1) return steps;
+
+  const lastDecisionIndex = steps.findLastIndex(
+    (step) => step.type === "decision"
+  );
+  return [
+    ...steps.slice(0, firstDecisionIndex),
+    ...steps.slice(lastDecisionIndex + 1),
+  ];
+};
 
 const getNextAgeForBuild = (steps: BuildOrderStep[] = []): string => {
   let lastAge: string = AGE_ORDER[0];
@@ -513,144 +475,6 @@ const ensureBuildSteps = (build: Build): Build => ({
   build: build.build ? recalculateStepResources(build.build) : [],
 });
 
-// New lure steps push deer, but the default build and older ones also lure boar
-function isBoarLure(step: LureStep): boolean {
-  return (step.animal || "").toLowerCase() === "boar";
-}
-
-function applyStepToResources(
-  step: BuildOrderStep,
-  startingResources: Resources
-): { nextResources: Resources; updatedStep: BuildOrderStep } {
-  const resources = { ...startingResources };
-
-  switch (step.type) {
-    case "newVillagers": {
-      const targetResource = taskToResource(step.task);
-      const count = Math.max(0, step.count || 0);
-      resources[targetResource] = (resources[targetResource] || 0) + count;
-      break;
-    }
-    case "moveVillagers": {
-      const fromResource = taskToResource(step.from);
-      const toResource = taskToResource(step.to);
-      const count = Math.max(0, step.count || 0);
-      resources[fromResource] = Math.max(
-        0,
-        (resources[fromResource] || 0) - count
-      );
-      resources[toResource] = (resources[toResource] || 0) + count;
-      break;
-    }
-    case "collectGold": {
-      const metadata = getCollectGoldTaskMetadata(step.task);
-      if (metadata) {
-        if (metadata.subType === "newVillagers") {
-          const count = Math.max(0, metadata.count);
-          resources.gold = (resources.gold || 0) + count;
-        } else if (metadata.subType === "moveVillagers") {
-          const fromResource = taskToResource(metadata.from);
-          const toResource = taskToResource(metadata.to);
-          const count = Math.max(0, metadata.count);
-          resources[fromResource] = Math.max(
-            0,
-            (resources[fromResource] || 0) - count
-          );
-          resources[toResource] = (resources[toResource] || 0) + count;
-        }
-      }
-      break;
-    }
-    default:
-      // Other step types don't change villager distribution
-      break;
-  }
-
-  const sanitizedResources = {
-    food: Math.max(0, resources.food || 0),
-    wood: Math.max(0, resources.wood || 0),
-    gold: Math.max(0, resources.gold || 0),
-    stone: Math.max(0, resources.stone || 0),
-    build: Math.max(0, resources.build || 0),
-  } satisfies Resources;
-
-  return {
-    nextResources: sanitizedResources,
-    updatedStep: { ...step, resources: sanitizedResources },
-  };
-}
-
-function recalculateSegmentResources(
-  steps: BuildOrderStep[],
-  startingResources: Resources
-): { updatedSteps: BuildOrderStep[]; finalResources: Resources } {
-  let currentResources = { ...startingResources };
-  const updatedSteps: BuildOrderStep[] = [];
-
-  for (const step of steps) {
-    const { nextResources, updatedStep } = applyStepToResources(
-      step,
-      currentResources
-    );
-    updatedSteps.push(updatedStep);
-    currentResources = nextResources;
-  }
-
-  return { updatedSteps, finalResources: currentResources };
-}
-
-function recalculateStepResources(steps: BuildOrderStep[]): BuildOrderStep[] {
-  const firstDecisionIndex = steps.findIndex((step) => step.type === "decision");
-  // Simple linear recalculation when no branching is present
-  if (firstDecisionIndex === -1) {
-    return recalculateSegmentResources(steps, createDefaultResources()).updatedSteps;
-  }
-
-  // Calculate resources up to (but not including) the first decision
-  const commonSegment = steps.slice(0, firstDecisionIndex);
-  const {
-    updatedSteps: updatedCommonSteps,
-    finalResources: baseResources,
-  } = recalculateSegmentResources(commonSegment, createDefaultResources());
-
-  const updatedSteps: BuildOrderStep[] = [...updatedCommonSteps];
-  const baseSnapshot = { ...baseResources };
-
-  // For each alternative segment (split by decision markers), restart from the same base snapshot
-  let index = firstDecisionIndex;
-  while (index < steps.length) {
-    const decisionStep = steps[index];
-
-    if (decisionStep.type === "decision") {
-      // Annotate the decision step with the base resources snapshot
-      updatedSteps.push({
-        ...decisionStep,
-        resources: { ...baseSnapshot },
-      });
-      index += 1;
-    }
-
-    // Collect steps until the next decision (or end)
-    let nextDecisionIndex = steps.findIndex(
-      (step, idx) => idx >= index && step.type === "decision"
-    );
-    if (nextDecisionIndex === -1) {
-      nextDecisionIndex = steps.length;
-    }
-
-    const alternativeSegment = steps.slice(index, nextDecisionIndex);
-    if (alternativeSegment.length > 0) {
-      const { updatedSteps: updatedAlternativeSteps } =
-        recalculateSegmentResources(alternativeSegment, baseSnapshot);
-      updatedSteps.push(...updatedAlternativeSteps);
-    }
-
-    index = nextDecisionIndex;
-  }
-
-  return updatedSteps;
-}
-
 // Step Editor Components - Defined before main component so they can be used in hooks
 function StepActionLabel({ text }: { text: string }) {
   return (
@@ -731,8 +555,9 @@ export default function BuilderEditorPage() {
   const { currentUser, loading: isAuthLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [selectedBuild, setSelectedBuild] = useState<Build | null>(null);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [originalBuild, setOriginalBuild] = useState<Build | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isImageLoading, setIsImageLoading] = useState(false);
   const [publishedBuild, setPublishedBuild] = useState<Build | null>(null);
   const [availableImages, setAvailableImages] = useState<string[]>([]);
   const [imagesLoading, setImagesLoading] = useState(false);
@@ -746,10 +571,18 @@ export default function BuilderEditorPage() {
     isOpen: false,
     message: "",
   });
+  const hasUnsavedChanges = useMemo(
+    () =>
+      selectedBuild !== null &&
+      originalBuild !== null &&
+      !buildsAreEqual(ensureBuildSteps(selectedBuild), originalBuild),
+    [selectedBuild, originalBuild]
+  );
   const normalizedSelectedBuildStatus = selectedBuild
     ? normalizeBuildStatus(selectedBuild.status)
     : null;
   const previousBuildIdRef = React.useRef<string | null>(null);
+  const latestImageRequestRef = React.useRef(0);
 
   useEffect(() => {
     setIsChoosingStepType(false);
@@ -788,19 +621,8 @@ export default function BuilderEditorPage() {
         : ensureBuildSteps(build);
 
       setSelectedBuild(normalizedForState);
-
-      if (!originalBuild) {
-        setHasUnsavedChanges(false);
-        return;
-      }
-
-      const normalizedForComparison = ensureBuildSteps(build);
-
-      setHasUnsavedChanges(
-        !buildsAreEqual(normalizedForComparison, originalBuild)
-      );
     },
-    [originalBuild]
+    []
   );
 
   const addAttribute = (attribute: string) => {
@@ -886,7 +708,6 @@ export default function BuilderEditorPage() {
       const normalizedBuild = ensureBuildSteps(matchingBuild);
       setSelectedBuild(normalizedBuild);
       setOriginalBuild(JSON.parse(JSON.stringify(normalizedBuild)));
-      setHasUnsavedChanges(false);
 
       // Load published version if it exists
       const published = await DatabaseService.loadPublishedVersionOfBuild(id);
@@ -934,6 +755,16 @@ export default function BuilderEditorPage() {
     };
   }, [hasUnsavedChanges]);
 
+  // Blocks the action buttons until the action is done, so saves cannot overlap
+  const runBuildAction = async (action: () => Promise<unknown>) => {
+    setIsSaving(true);
+    try {
+      await action();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const saveBuild = async (build: Build): Promise<Build | null> => {
     const sanitizedBuild = normalizeBuildTextContent(build);
     try {
@@ -955,9 +786,12 @@ export default function BuilderEditorPage() {
 
       await DatabaseService.saveBuildWithId(sanitizedBuild.id, { ...sanitizedBuild, status });
       const normalized = ensureBuildSteps({ ...sanitizedBuild, status });
-      setSelectedBuild(normalized);
+      // Keep edits made while saving, they stay marked as unsaved
+      setSelectedBuild((current) => {
+        if (current === build) return normalized;
+        return current && { ...current, status };
+      });
       setOriginalBuild(JSON.parse(JSON.stringify(normalized)));
-      setHasUnsavedChanges(false);
       return normalized;
     } catch (error) {
       console.error("Failed to save build:", error);
@@ -1072,10 +906,10 @@ export default function BuilderEditorPage() {
     try {
       await DatabaseService.publishBuildWithId(buildId);
       const updatedBuild = { ...savedBuild, status: "published" };
-      setSelectedBuild(updatedBuild);
+      // Keep edits made while publishing, they stay marked as unsaved
+      setSelectedBuild((current) => current && { ...current, status: "published" });
       setOriginalBuild(JSON.parse(JSON.stringify(updatedBuild)));
       setPublishedBuild(JSON.parse(JSON.stringify(updatedBuild)));
-      setHasUnsavedChanges(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Failed to publish build";
       setErrorModal({ isOpen: true, message: errorMessage });
@@ -1108,7 +942,6 @@ export default function BuilderEditorPage() {
       if (selectedBuild?.id === buildToDelete) {
         setSelectedBuild(null);
         setOriginalBuild(null);
-        setHasUnsavedChanges(false);
         router.replace("/builder");
       }
     } catch (error) {
@@ -1127,6 +960,32 @@ export default function BuilderEditorPage() {
 
   const updateBuild = (updatedBuild: Build, options?: BuildUpdateOptions) => {
     applyBuildUpdate(updatedBuild, options);
+  };
+
+  const selectImage = async (imageName: string | undefined) => {
+    latestImageRequestRef.current += 1;
+    const request = latestImageRequestRef.current;
+    setIsImageLoading(true);
+
+    try {
+      const imageURL = imageName
+        ? await DatabaseService.getImageURLWithName(imageName)
+        : "";
+
+      // Another image was picked while this one was loading
+      if (latestImageRequestRef.current !== request) return;
+
+      // Only the image is set, so edits made while it was loading are kept
+      setSelectedBuild((current) => current && { ...current, imageURL });
+    } catch (error) {
+      if (latestImageRequestRef.current !== request) return;
+      console.error("Failed to load image URL:", error);
+      setErrorModal({ isOpen: true, message: "Failed to load the image. Please try again." });
+    } finally {
+      if (latestImageRequestRef.current === request) {
+        setIsImageLoading(false);
+      }
+    }
   };
 
   const addStep = (build: Build, type: StepType) => {
@@ -1149,7 +1008,7 @@ export default function BuilderEditorPage() {
   const addAgeUpSteps = (build: Build) => {
     const steps = build.build ? [...build.build] : [];
     const previousResources = steps[steps.length - 1]?.resources;
-    const nextAge = getNextAgeForBuild(steps);
+    const nextAge = getNextAgeForBuild(getStepsOfLastPath(steps));
 
     const ageUpStep = createAgeStep("ageUp", nextAge, previousResources);
     const newAgeStep = createAgeStep("newAge", nextAge, previousResources);
@@ -1165,7 +1024,7 @@ export default function BuilderEditorPage() {
   const addNewAgeStep = (build: Build) => {
     const steps = build.build ? [...build.build] : [];
     const previousResources = steps[steps.length - 1]?.resources;
-    const lastResearchedAge = getLastResearchedAge(steps);
+    const lastResearchedAge = getLastResearchedAge(getStepsOfLastPath(steps));
 
     const newAgeStep = createAgeStep(
       "newAge",
@@ -1366,7 +1225,8 @@ export default function BuilderEditorPage() {
                     {hasUnsavedChanges && (
                       <Button
                         type="button"
-                        onClick={() => saveBuild(selectedBuild)}
+                        disabled={isSaving || isImageLoading}
+                        onClick={() => runBuildAction(() => saveBuild(selectedBuild))}
                       >
                         Save
                       </Button>
@@ -1374,7 +1234,8 @@ export default function BuilderEditorPage() {
                     {normalizedSelectedBuildStatus === "draft" ? (
                       <Button
                         type="button"
-                        onClick={() => publishBuild(selectedBuild.id)}
+                        disabled={isSaving || isImageLoading}
+                        onClick={() => runBuildAction(() => publishBuild(selectedBuild.id))}
                       >
                         Publish
                       </Button>
@@ -1382,13 +1243,15 @@ export default function BuilderEditorPage() {
                       <>
                         <Button
                           type="button"
-                          onClick={() => publishBuild(selectedBuild.id)}
+                          disabled={isSaving || isImageLoading}
+                          onClick={() => runBuildAction(() => publishBuild(selectedBuild.id))}
                         >
                           Publish Changes
                         </Button>
                         <Button
                           type="button"
-                          onClick={() => unpublishBuild(selectedBuild.id)}
+                          disabled={isSaving}
+                          onClick={() => runBuildAction(() => unpublishBuild(selectedBuild.id))}
                         >
                           Unpublish
                         </Button>
@@ -1396,7 +1259,8 @@ export default function BuilderEditorPage() {
                     ) : (
                       <Button
                         type="button"
-                        onClick={() => unpublishBuild(selectedBuild.id)}
+                        disabled={isSaving}
+                        onClick={() => runBuildAction(() => unpublishBuild(selectedBuild.id))}
                       >
                         Unpublish
                       </Button>
@@ -1404,6 +1268,7 @@ export default function BuilderEditorPage() {
                     <Button
                       type="button"
                       variant="danger"
+                      disabled={isSaving}
                       onClick={() => handleDeleteBuild(selectedBuild.id)}
                     >
                       Delete
@@ -1571,30 +1436,7 @@ export default function BuilderEditorPage() {
                   <ImageSelector
                     availableImages={availableImages}
                     selectedImage={selectedBuild.imageURL}
-                    onImageSelect={async (imageName) => {
-                      if (!imageName) {
-                        updateBuild({
-                          ...selectedBuild,
-                          imageURL: "",
-                        });
-                        return;
-                      }
-
-                      try {
-                        const imageUrl = await DatabaseService.getImageURLWithName(
-                          imageName
-                        );
-                        updateBuild({
-                          ...selectedBuild,
-                          imageURL: imageUrl,
-                        });
-                      } catch {
-                        updateBuild({
-                          ...selectedBuild,
-                          imageURL: "",
-                        });
-                      }
-                    }}
+                    onImageSelect={selectImage}
                     loading={imagesLoading}
                   />
                 </div>
@@ -1658,7 +1500,8 @@ export default function BuilderEditorPage() {
           }"? This action cannot be undone.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
-        onConfirm={confirmDeleteBuild}
+        onConfirm={() => runBuildAction(confirmDeleteBuild)}
+        isBusy={isSaving}
         onCancel={cancelDeleteBuild}
         isDestructive={true}
       />
@@ -1688,10 +1531,6 @@ const StepEditor = React.memo(function StepEditor({
 }: StepEditorProps) {
   const decisionInputRef = React.useRef<HTMLInputElement | null>(null);
   const decisionCaretPositionRef = React.useRef<number | null>(null);
-  const getVillagerTaskLabel = React.useCallback(
-    (taskValue: string) => convertTaskToReadableText(taskValue),
-    []
-  );
 
   React.useEffect(() => {
     if (step.type !== "decision") {
@@ -1715,806 +1554,210 @@ const StepEditor = React.memo(function StepEditor({
     decisionCaretPositionRef.current = caretPosition;
   }, [focusedDecisionIndex, index, step]);
 
-  React.useEffect(() => {
-    if (step.type !== "build") {
-      return;
-    }
-
-    const typedStep = step as Extract<BuildOrderStep, { type: "build" }>;
-    const existing = typedStep.buildings || [];
-    if (existing.length === 0) {
-      const defaultType = GAME_CONSTANTS.buildings[0]?.value || "house";
-      onUpdate(index, {
-        ...typedStep,
-        buildings: [
-          {
-            type: defaultType,
-            count: 1,
-          },
-        ],
-      });
-    }
-  }, [index, onUpdate, step]);
-
-  React.useEffect(() => {
-    if (step.type !== "newVillagers") {
-      return;
-    }
-
-    const typedStep = step as Extract<BuildOrderStep, { type: "newVillagers" }>;
-    const currentTask = normalizeVillagerTaskValue(typedStep.task);
-    const isAllowedTask = NEW_VILLAGER_TASKS.includes(
-      currentTask as (typeof NEW_VILLAGER_TASKS)[number]
-    );
-
-    let updatedStep = typedStep;
-    let hasChanges = false;
-
-    if (currentTask && currentTask !== typedStep.task) {
-      updatedStep = {
-        ...updatedStep,
-        task: currentTask,
-      };
-      hasChanges = true;
-    }
-
-    if (!isAllowedTask) {
-      updatedStep = {
-        ...updatedStep,
-        task: DEFAULT_NEW_VILLAGER_TASK,
-      };
-      hasChanges = true;
-    }
-
-    const normalizedTask = (updatedStep.task || "").trim().toLowerCase();
-
-    if (normalizedTask === "boar" && updatedStep.count !== 1) {
-      updatedStep = {
-        ...updatedStep,
-        count: 1,
-      };
-      hasChanges = true;
-    }
-
-    if (normalizedTask === "build") {
-      if (updatedStep.count !== 1) {
-        updatedStep = {
-          ...updatedStep,
-          count: 1,
-        };
-        hasChanges = true;
-      }
-
-      const sanitizedBuildings = sanitizeNewVillagerBuildings(
-        updatedStep.buildings,
-        { requireAtLeastOne: true }
-      );
-      if (
-        !areBuildingsEqual(
-          sanitizedBuildings,
-          Array.isArray(updatedStep.buildings) ? updatedStep.buildings : []
-        )
-      ) {
-        updatedStep = {
-          ...updatedStep,
-          buildings: sanitizedBuildings,
-        };
-        hasChanges = true;
-      }
-    }
-
-    if (hasChanges) {
-      onUpdate(index, updatedStep);
-    }
-  }, [index, onUpdate, step]);
-
-  React.useEffect(() => {
-    if (step.type !== "lure") {
-      return;
-    }
-
-    const typedStep = step as Extract<BuildOrderStep, { type: "lure" }>;
-    if (isBoarLure(typedStep)) {
-      return;
-    }
-
-    const sanitizedCount = Math.min(
-      5,
-      Math.max(1, Number(typedStep.count) || 1)
-    );
-
-    if (
-      typedStep.animal !== "deer" ||
-      typedStep.method !== "push" ||
-      typedStep.count !== sanitizedCount
-    ) {
-      onUpdate(index, {
-        ...typedStep,
-        animal: "deer",
-        method: "push",
-        count: sanitizedCount,
-      });
-    }
-  }, [index, onUpdate, step]);
-
-  React.useEffect(() => {
-    if (step.type !== "trainUnit") {
-      return;
-    }
-
-    const allowedUnits = GAME_CONSTANTS.units
-      .filter((option) => {
-        const labelLower = (option.label || "").toLowerCase();
-        if (labelLower.startsWith("elite")) {
-          return false;
-        }
-        if (EXCLUDED_UNIT_VALUES.has(option.value)) {
-          return false;
-        }
-        return true;
-      })
-      .map((option) => option.value);
-
-    allowedUnits.push("warChariot");
-
-    const typedStep = step as Extract<BuildOrderStep, { type: "trainUnit" }>;
-
-    if (typedStep.unit) {
-      if (WAR_CHARIOT_VARIANTS.has(typedStep.unit)) {
-        if (typedStep.unit !== "warChariot") {
-          onUpdate(index, { ...typedStep, unit: "warChariot" });
-        }
-        return;
-      }
-
-      if (!allowedUnits.includes(typedStep.unit)) {
-        onUpdate(index, { ...typedStep, unit: "" });
-        return;
-      }
-
-      if (
-        SINGLE_UNIT_ONLY_UNITS.has(typedStep.unit) &&
-        typedStep.count !== 1
-      ) {
-        onUpdate(index, { ...typedStep, count: 1 });
-      }
-    }
-  }, [index, onUpdate, step]);
-
-  React.useEffect(() => {
-    if (step.type !== "research") {
-      return;
-    }
-
-    const typedStep = step as Extract<BuildOrderStep, { type: "research" }>;
-    const currentTechs = Array.isArray(typedStep.tech) ? typedStep.tech : [""];
-    const normalizedTechs = currentTechs.slice(0, 2);
-    if (normalizedTechs.length === 0) {
-      normalizedTechs.push("");
-    }
-
-    const needsUpdate =
-      normalizedTechs.length !== currentTechs.length ||
-      normalizedTechs.some((tech, idx) => tech !== currentTechs[idx]);
-
-    if (needsUpdate) {
-      onUpdate(index, { ...typedStep, tech: normalizedTechs });
-    }
-  }, [index, onUpdate, step]);
-
-  React.useEffect(() => {
-    if (step.type !== "moveVillagers") {
-      return;
-    }
-
-    const typedStep = step as Extract<BuildOrderStep, { type: "moveVillagers" }>;
-    const normalizedFrom = normalizeVillagerTaskValue(typedStep.from);
-    const normalizedTo = normalizeVillagerTaskValue(typedStep.to);
-    const resolvedFrom = normalizedFrom || typedStep.from;
-    const resolvedTo = normalizedTo || typedStep.to;
-    const currentBuildings = Array.isArray(typedStep.buildings)
-      ? typedStep.buildings
-      : [];
-
-    // Only normalize count and limit to 1 building, but don't change building types
-    // (civilization validation will catch invalid buildings on publish)
-    const normalizedBuildings = currentBuildings.slice(0, 1).map((building) => {
-      const normalizedCount = Math.max(1, building.count || 1);
-
-      return {
-        type: building.type,
-        count: normalizedCount,
-      };
-    });
-
-    const needsUpdate =
-      resolvedFrom !== typedStep.from ||
-      resolvedTo !== typedStep.to ||
-      normalizedBuildings.length !== currentBuildings.length ||
-      normalizedBuildings.some((building, idx) => {
-        const original = currentBuildings[idx];
-        return (
-          !original ||
-          original.type !== building.type ||
-          (original.count || 1) !== building.count
-        );
-      });
-
-    if (needsUpdate) {
-      onUpdate(index, {
-        ...typedStep,
-        from: resolvedFrom,
-        to: resolvedTo,
-        buildings: normalizedBuildings,
-      });
-    }
-  }, [index, onUpdate, step]);
+  const updateStep = (updatedStep: BuildOrderStep) => onUpdate(index, updatedStep);
 
   const renderSentence = () => {
     switch (step.type) {
       case "newVillagers": {
-        const typedStep = step as Extract<
-          BuildOrderStep,
-          { type: "newVillagers" }
-        >;
-        const buildings = typedStep.buildings || [];
-        const normalizedTask = (typedStep.task || "").trim().toLowerCase();
-        const isBuildTask = normalizedTask === "build";
+        const buildings = step.buildings || [];
+        const task = normalizeVillagerTaskValue(step.task);
+        const villagerCount = Number(step.count) || 1;
+        const unusedBuildingType = getUnusedBuildingType(buildings);
 
-        const updateBuildings = (nextBuildings: Building[]) => {
-          const sanitized = sanitizeNewVillagerBuildings(nextBuildings, {
-            requireAtLeastOne: isBuildTask,
-          });
-          const current = sanitizeNewVillagerBuildings(typedStep.buildings, {
-            requireAtLeastOne: isBuildTask,
-          });
+        const updateBuildings = (nextBuildings: Building[]) =>
+          updateStep({ ...step, buildings: nextBuildings });
 
-          if (areBuildingsEqual(sanitized, current)) {
-            return;
+        const handleTaskChange = (nextTask: string) => {
+          if (nextTask === "boar") {
+            updateStep({ ...step, task: nextTask, count: 1 });
+          } else if (nextTask === "build") {
+            updateStep({
+              ...step,
+              task: nextTask,
+              count: 1,
+              buildings:
+                buildings.length > 0
+                  ? buildings
+                  : [{ type: getDefaultBuildingType(), count: 1 }],
+            });
+          } else {
+            updateStep({ ...step, task: nextTask });
           }
-
-          const updatedStep: BuildOrderStep = {
-            ...typedStep,
-            buildings: sanitized,
-          };
-          onUpdate(index, updatedStep);
         };
 
-        const renderCountToken = () => {
-          if (isBuildTask) {
-            return (
-              <StepToken key="nv-count">
-                <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                  1
-                </span>
-              </StepToken>
-            );
-          }
-
-          const selectedCount = COUNT_OPTIONS.includes(String(typedStep.count || 1))
-            ? String(typedStep.count || 1)
-            : "1";
-
-          return (
-            <StepToken key="nv-count">
-              <select
-                value={selectedCount}
-                onChange={(e) => {
-                  const newCount = parseInt(e.target.value, 10) || 1;
-                  const updatedStep: BuildOrderStep = {
-                    ...typedStep,
-                    count: newCount,
-                  };
-                  onUpdate(index, updatedStep);
-                }}
-                className={`${sentenceInputClass} w-8`}
-              >
-                {COUNT_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </StepToken>
-          );
-        };
-
-        const renderTaskToken = () => (
-          <StepToken key="nv-task">
-            <select
-              value={typedStep.task || DEFAULT_NEW_VILLAGER_TASK}
-              onChange={(e) => {
-                const nextTask = e.target.value;
-                const normalizedNextTask = nextTask.trim().toLowerCase();
-                let updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  task: nextTask,
-                  count:
-                    normalizedNextTask === "boar"
-                      ? 1
-                      : typedStep.count,
-                };
-
-                if (normalizedNextTask === "build") {
-                  updatedStep = {
-                    ...updatedStep,
-                    count: 1,
-                    buildings: sanitizeNewVillagerBuildings(
-                      updatedStep.buildings,
-                      { requireAtLeastOne: true }
-                    ),
-                  };
-                }
-
-                onUpdate(index, updatedStep);
-              }}
-              className={`${sentenceInputClass} w-32`}
-            >
-              {SORTED_NEW_VILLAGER_TASKS.map((taskValue) => (
-                <option key={taskValue} value={taskValue}>
-                  {getVillagerTaskLabel(taskValue)}
-                </option>
-              ))}
-            </select>
+        const countSelect = (
+          <CountSelect
+            count={step.count}
+            onChange={(count) => updateStep({ ...step, count })}
+          />
+        );
+        const taskToken = (
+          <StepToken>
+            <TaskSelect task={step.task} onChange={handleTaskChange} />
           </StepToken>
         );
+        const buildingTokens = buildings.map((building, buildingIndex) => (
+          <React.Fragment key={buildingIndex}>
+            {buildingIndex > 0 && <ConnectorToken>&</ConnectorToken>}
+            <BuildingToken
+              buildings={buildings}
+              buildingIndex={buildingIndex}
+              types={ALL_BUILDING_TYPES}
+              isTypeAllowed={(type) => isBuildingAllowed(type, civilization)}
+              onChange={updateBuildings}
+              isRemovable={task !== "build" || buildings.length > 1}
+            />
+          </React.Fragment>
+        ));
+        const addBuildingButton = buildings.length < 2 && unusedBuildingType && (
+          <StepTokenButton
+            onClick={() =>
+              updateBuildings([
+                ...buildings,
+                { type: unusedBuildingType, count: 1 },
+              ])
+            }
+          >
+            +
+          </StepTokenButton>
+        );
 
-        const getFirstUnusedBuildingType = () => {
+        if (task === "build") {
           return (
-            GAME_CONSTANTS.buildings.find(
-              (option) =>
-                !buildings.some(
-                  (building) =>
-                    building.type &&
-                    building.type.toLowerCase() === option.value.toLowerCase()
-                )
-            )?.value || null
+            <SentenceContainer>
+              <StepToken>
+                <StepWord>{villagerCount}</StepWord>
+              </StepToken>
+              {taskToken}
+              {buildingTokens}
+              {addBuildingButton}
+            </SentenceContainer>
           );
+        }
+
+        const renderCount = () => {
+          switch (task) {
+            case "boar":
+              return (
+                <StepToken>
+                  <StepWord>
+                    {villagerCount} {villagerCount === 1 ? "LURES" : "LURE"}
+                  </StepWord>
+                </StepToken>
+              );
+            case "farms":
+              return (
+                <StepToken>
+                  <div className="flex items-center gap-1">
+                    {countSelect}
+                    <StepWord>{villagerCount === 1 ? "SEEDS" : "SEED"}</StepWord>
+                  </div>
+                </StepToken>
+              );
+            case "forward":
+              return (
+                <StepToken>
+                  <div className="flex items-center gap-1">
+                    <StepWord>THE NEXT</StepWord>
+                    {countSelect}
+                    <StepWord>
+                      {villagerCount === 1 ? "VILLAGER" : "VILLAGERS"} GO
+                    </StepWord>
+                  </div>
+                </StepToken>
+              );
+            case "foodUnderTC":
+              return (
+                <>
+                  <StepToken>{countSelect}</StepToken>
+                  <StepToken>
+                    <StepWord>GO TO</StepWord>
+                  </StepToken>
+                </>
+              );
+            default:
+              return (
+                <>
+                  <StepToken>{countSelect}</StepToken>
+                  <ConnectorToken>on</ConnectorToken>
+                </>
+              );
+          }
         };
-
-        const tokens: React.ReactNode[] = [];
-
-        if (isBuildTask) {
-          tokens.push(renderCountToken());
-          tokens.push(renderTaskToken());
-        } else if (buildings.length > 0) {
-          tokens.push(<StepActionLabel key="nv-build-label" text="Build" />);
-        }
-
-        const canAddBuilding =
-          isBuildTask
-            ? buildings.length === 1 &&
-            getFirstUnusedBuildingType() !== null
-            : buildings.length < 2 &&
-            getFirstUnusedBuildingType() !== null;
-
-        buildings.forEach((building, buildingIndex) => {
-          if (buildingIndex > 0) {
-            tokens.push(
-              <ConnectorToken key={`nv-building-connector-${buildingIndex}`}>
-                &
-              </ConnectorToken>
-            );
-          }
-
-          const handleChange = (key: keyof Building, value: string) => {
-            const next = buildings.map((item, idx) =>
-              idx === buildingIndex
-                ? {
-                  ...item,
-                  [key]:
-                    key === "count"
-                      ? Math.max(1, parseInt(value, 10) || 1)
-                      : value,
-                }
-                : item
-            );
-            updateBuildings(next);
-          };
-
-          const handleRemove = () => {
-            const next = buildings.filter((_, idx) => idx !== buildingIndex);
-            updateBuildings(next);
-          };
-
-          tokens.push(
-            <StepToken key={`nv-building-${buildingIndex}`}>
-              <div className="flex items-center gap-2">
-                <select
-                  value={
-                    COUNT_OPTIONS.includes(String(building.count || 1))
-                      ? String(building.count || 1)
-                      : "1"
-                  }
-                  onChange={(e) => handleChange("count", e.target.value)}
-                  className={`${sentenceInputClass} w-8`}
-                >
-                  {COUNT_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-                <div className="relative">
-                  <select
-                    value={building.type}
-                    onChange={(e) => handleChange("type", e.target.value)}
-                    className={`${sentenceInputClass} w-28 pr-6`}
-                  >
-                    {GAME_CONSTANTS.buildings.map((option) => (
-                      <option
-                        key={option.value}
-                        value={option.value}
-                        disabled={!isBuildingAllowed(option.value, civilization)}
-                      >
-                        {getBuildingLabel(option.value)}
-                        {!isBuildingAllowed(option.value, civilization)
-                          ? " (Unavailable)"
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {(!isBuildTask || buildings.length > 1) && (
-                    <button
-                      type="button"
-                      onClick={handleRemove}
-                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
-                      aria-label="Remove structure"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              </div>
-            </StepToken>
-          );
-        });
-
-        if (!isBuildTask && buildings.length > 0) {
-          tokens.push(<ConnectorToken key="nv-divider">&</ConnectorToken>);
-        }
-
-        if (!isBuildTask) {
-          const villagerCount = Number(typedStep.count) || 0;
-          const isBoarTask = normalizedTask === "boar";
-          const isFarmsTask = normalizedTask === "farms" || normalizedTask === "farm";
-          const isFoodUnderTCTask = normalizedTask === "foodundertc";
-          const isForwardTask = normalizedTask === "forward";
-
-          if (isBoarTask) {
-            tokens.push(
-              <StepToken key="nv-boar-lures">
-                <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                  1 LURES
-                </span>
-              </StepToken>
-            );
-            tokens.push(renderTaskToken());
-          } else if (isFarmsTask) {
-            const seedsLabel = villagerCount === 1 ? "SEEDS" : "SEED";
-            tokens.push(
-              <StepToken key="nv-farms-count">
-                <div className="flex items-center gap-1">
-                  <select
-                    value={
-                      COUNT_OPTIONS.includes(String(typedStep.count || 1))
-                        ? String(typedStep.count || 1)
-                        : "1"
-                    }
-                    onChange={(e) => {
-                      const newCount = parseInt(e.target.value, 10) || 1;
-                      const updatedStep: BuildOrderStep = {
-                        ...typedStep,
-                        count: newCount,
-                      };
-                      onUpdate(index, updatedStep);
-                    }}
-                    className={`${sentenceInputClass} w-8`}
-                  >
-                    {COUNT_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                    {seedsLabel}
-                  </span>
-                </div>
-              </StepToken>
-            );
-            tokens.push(renderTaskToken());
-          } else if (isForwardTask) {
-            const villagerLabel = villagerCount === 1 ? "VILLAGER" : "VILLAGERS";
-
-            tokens.push(
-              <StepToken key="nv-forward-label">
-                <div className="flex items-center gap-1">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                    THE NEXT
-                  </span>
-                  <select
-                    value={
-                      COUNT_OPTIONS.includes(String(typedStep.count || 1))
-                        ? String(typedStep.count || 1)
-                        : "1"
-                    }
-                    onChange={(e) => {
-                      const newCount = parseInt(e.target.value, 10) || 1;
-                      const updatedStep: BuildOrderStep = {
-                        ...typedStep,
-                        count: newCount,
-                      };
-                      onUpdate(index, updatedStep);
-                    }}
-                    className={`${sentenceInputClass} w-8`}
-                  >
-                    {COUNT_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                    {villagerLabel} GO
-                  </span>
-                </div>
-              </StepToken>
-            );
-            tokens.push(renderTaskToken());
-          } else if (isFoodUnderTCTask) {
-            tokens.push(
-              <StepToken key="nv-foodunder-count">
-                <select
-                  value={
-                    COUNT_OPTIONS.includes(String(typedStep.count || 1))
-                      ? String(typedStep.count || 1)
-                      : "1"
-                  }
-                  onChange={(e) => {
-                    const newCount = parseInt(e.target.value, 10) || 1;
-                    const updatedStep: BuildOrderStep = {
-                      ...typedStep,
-                      count: newCount,
-                    };
-                    onUpdate(index, updatedStep);
-                  }}
-                  className={`${sentenceInputClass} w-8`}
-                >
-                  {COUNT_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </StepToken>
-            );
-            tokens.push(
-              <StepToken key="nv-foodunder-label">
-                <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                  GO TO
-                </span>
-              </StepToken>
-            );
-            tokens.push(renderTaskToken());
-          } else {
-            tokens.push(renderCountToken());
-            tokens.push(<ConnectorToken key="nv-on">on</ConnectorToken>);
-            tokens.push(renderTaskToken());
-          }
-        }
 
         return (
           <SentenceContainer>
-            {tokens}
-            {canAddBuilding && (
-              <StepTokenButton
-                onClick={() => {
-                  const availableType = getFirstUnusedBuildingType();
-                  if (!availableType) {
-                    return;
-                  }
-
-                  updateBuildings([
-                    ...buildings,
-                    {
-                      type: availableType,
-                      count: 1,
-                    },
-                  ]);
-                }}
-              >
-                +
-              </StepTokenButton>
+            {buildings.length > 0 && (
+              <>
+                <StepActionLabel text="Build" />
+                {buildingTokens}
+                <ConnectorToken>&</ConnectorToken>
+              </>
             )}
+            {renderCount()}
+            {taskToken}
+            {addBuildingButton}
           </SentenceContainer>
         );
       }
       case "moveVillagers": {
-        const typedStep = step as Extract<
-          BuildOrderStep,
-          { type: "moveVillagers" }
-        >;
-        const buildings = typedStep.buildings || [];
-
-        const updateBuildings = (nextBuildings: Building[]) => {
-          const updatedStep: BuildOrderStep = {
-            ...typedStep,
-            buildings: nextBuildings,
-          };
-          onUpdate(index, updatedStep);
-        };
-
-        const tokens: React.ReactNode[] = [
-          <StepToken key="mv-count">
-            <select
-              value={
-                COUNT_OPTIONS.includes(String(typedStep.count || 1))
-                  ? String(typedStep.count || 1)
-                  : "1"
-              }
-              onChange={(e) => {
-                const newCount = parseInt(e.target.value, 10) || 1;
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  count: newCount,
-                };
-                onUpdate(index, updatedStep);
-              }}
-              className={`${sentenceInputClass} w-8`}
-            >
-              {COUNT_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </StepToken>,
-          <ConnectorToken key="mv-from">from</ConnectorToken>,
-          <StepToken key="mv-from-task">
-            <select
-              value={typedStep.from || ""}
-              onChange={(e) => {
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  from: e.target.value,
-                };
-                onUpdate(index, updatedStep);
-              }}
-              className={`${sentenceInputClass} w-32`}
-            >
-              {SORTED_NEW_VILLAGER_TASKS.map((taskValue) => (
-                <option key={taskValue} value={taskValue}>
-                  {getVillagerTaskLabel(taskValue)}
-                </option>
-              ))}
-            </select>
-          </StepToken>,
-          <ConnectorToken key="mv-arrow">→</ConnectorToken>,
-          <StepToken key="mv-to-task">
-            <select
-              value={typedStep.to || ""}
-              onChange={(e) => {
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  to: e.target.value,
-                };
-                onUpdate(index, updatedStep);
-              }}
-              className={`${sentenceInputClass} w-32`}
-            >
-              {SORTED_NEW_VILLAGER_TASKS.map((taskValue) => (
-                <option key={taskValue} value={taskValue}>
-                  {getVillagerTaskLabel(taskValue)}
-                </option>
-              ))}
-            </select>
-          </StepToken>,
-        ];
-
-        if (buildings.length > 0) {
-          tokens.push(<ConnectorToken key="mv-divider">&</ConnectorToken>);
-
-          tokens.push(<StepActionLabel key="mv-build-label" text="Build" />);
-
-          buildings.forEach((building, buildingIndex) => {
-            tokens.push(
-              <StepToken key={`mv-building-${buildingIndex}`}>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={
-                      COUNT_OPTIONS.includes(String(building.count || 1))
-                        ? String(building.count || 1)
-                        : "1"
-                    }
-                    onChange={(e) => {
-                      const next = buildings.map((item, idx) =>
-                        idx === buildingIndex
-                          ? {
-                            ...item,
-                            count: Math.max(
-                              1,
-                              parseInt(e.target.value, 10) || 1
-                            ),
-                          }
-                          : item
-                      );
-                      updateBuildings(next);
-                    }}
-                    className={`${sentenceInputClass} w-8`}
-                  >
-                    {COUNT_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="relative">
-                    <select
-                      value={building.type}
-                      onChange={(e) => {
-                        const next = buildings.map((item, idx) =>
-                          idx === buildingIndex
-                            ? {
-                              ...item,
-                              type: e.target.value,
-                            }
-                            : item
-                        );
-                        updateBuildings(next);
-                      }}
-                      className={`${sentenceInputClass} w-32 pr-6`}
-                    >
-                      {[...MOVE_VILLAGER_ALLOWED_BUILDINGS]
-                        .sort((a: string, b: string) => getBuildingLabel(a).localeCompare(getBuildingLabel(b)))
-                        .map((value: string) => (
-                          <option
-                            key={value}
-                            value={value}
-                            disabled={!isMoveVillagerBuildingAllowed(value, civilization)}
-                          >
-                            {getBuildingLabel(value)}
-                            {!isMoveVillagerBuildingAllowed(value, civilization)
-                              ? " (Unavailable)"
-                              : ""}
-                          </option>
-                        ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = buildings.filter(
-                          (_, idx) => idx !== buildingIndex
-                        );
-                        updateBuildings(next);
-                      }}
-                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
-                      aria-label="Remove structure"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              </StepToken>
-            );
-
-          });
-        }
+        const buildings = step.buildings || [];
+        const updateBuildings = (nextBuildings: Building[]) =>
+          updateStep({ ...step, buildings: nextBuildings });
 
         return (
           <SentenceContainer>
-            {tokens}
+            <StepToken>
+              <CountSelect
+                count={step.count}
+                onChange={(count) => updateStep({ ...step, count })}
+              />
+            </StepToken>
+            <ConnectorToken>from</ConnectorToken>
+            <StepToken>
+              <TaskSelect
+                task={step.from}
+                onChange={(from) => updateStep({ ...step, from })}
+              />
+            </StepToken>
+            <ConnectorToken>→</ConnectorToken>
+            <StepToken>
+              <TaskSelect
+                task={step.to}
+                onChange={(to) => updateStep({ ...step, to })}
+              />
+            </StepToken>
+            {buildings.length > 0 && (
+              <>
+                <ConnectorToken>&</ConnectorToken>
+                <StepActionLabel text="Build" />
+              </>
+            )}
+            {buildings.map((building, buildingIndex) => (
+              <React.Fragment key={buildingIndex}>
+                {buildingIndex > 0 && <ConnectorToken>&</ConnectorToken>}
+                <BuildingToken
+                  buildings={buildings}
+                  buildingIndex={buildingIndex}
+                  types={SORTED_MOVE_VILLAGER_BUILDINGS}
+                  isTypeAllowed={(type) =>
+                    isMoveVillagerBuildingAllowed(type, civilization)
+                  }
+                  onChange={updateBuildings}
+                  isRemovable
+                />
+              </React.Fragment>
+            ))}
             {buildings.length === 0 && (
               <StepTokenButton
-                onClick={() => {
-                  const allowedBuildings = getFilteredBuildingsForCivilization(civilization);
+                onClick={() =>
                   updateBuildings([
                     {
-                      type: allowedBuildings[0],
+                      type: getFilteredBuildingsForCivilization(civilization)[0],
                       count: 1,
                     },
-                  ]);
-                }}
+                  ])
+                }
               >
                 +
               </StepTokenButton>
@@ -2523,137 +1766,91 @@ const StepEditor = React.memo(function StepEditor({
         );
       }
       case "lure": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "lure" }>;
-        if (isBoarLure(typedStep)) {
+        // New lure steps push deer, but the default build and older ones differ
+        const isDeerPush =
+          (step.animal || "deer").toLowerCase() === "deer" &&
+          step.method !== "villagers";
+        if (!isDeerPush) {
           return (
             <SentenceContainer>
-              <StepActionLabel text="Lure boar with villager under TC" />
+              <StepActionLabel
+                text={describeBuildStep({ ...step, optional: undefined }, index)}
+              />
             </SentenceContainer>
           );
         }
-
-        const countOptions = ["1", "2", "3", "4", "5"] as const;
-        const countStr = String(typedStep.count || 1);
-        const selectedCount = (countOptions as readonly string[]).includes(countStr)
-          ? countStr
-          : "1";
 
         return (
           <SentenceContainer>
             <StepActionLabel text="Push" />
             <StepToken>
-              <select
-                value={selectedCount}
-                onChange={(e) => {
-                  const newCount = parseInt(e.target.value, 10) || 1;
-                  const clampedCount = Math.min(5, Math.max(1, newCount));
-                  const updatedStep: BuildOrderStep = {
-                    ...typedStep,
-                    animal: "deer",
-                    method: "push",
-                    count: clampedCount,
-                  };
-                  onUpdate(index, updatedStep);
-                }}
-                className={`${sentenceInputClass} w-8`}
-              >
-                {countOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+              <CountSelect
+                count={step.count}
+                options={DEER_COUNT_OPTIONS}
+                onChange={(count) =>
+                  updateStep({ ...step, animal: "deer", method: "push", count })
+                }
+              />
             </StepToken>
             <StepToken>
-              <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
-                DEER WITH YOUR SCOUT
-              </span>
+              <StepWord>DEER WITH YOUR SCOUT</StepWord>
             </StepToken>
           </SentenceContainer>
         );
       }
       case "research": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "research" }>;
-        const techsArray = typedStep.tech && typedStep.tech.length > 0 ? typedStep.tech : [""];
-        const techs = techsArray.slice(0, 2);
-
-        const updateTechs = (next: string[]) => {
-          const cleaned = next.length === 0 ? [""] : next.slice(0, 2);
-          const seen = new Set<string>();
-          const deduped: string[] = [];
-
-          cleaned.forEach((techValue) => {
-            const normalized = techValue.trim().toLowerCase();
-            if (normalized && seen.has(normalized)) {
-              return;
-            }
-            if (normalized) {
-              seen.add(normalized);
-            }
-            deduped.push(techValue);
-          });
-
-          const updatedStep: BuildOrderStep = {
-            ...typedStep,
-            tech: deduped,
-          };
-          onUpdate(index, updatedStep);
-        };
-
-        const tokens: React.ReactNode[] = [
-          <StepActionLabel key="research-label" text="Research" />,
-        ];
-
-        techs.forEach((tech, techIndex) => {
-          if (techIndex > 0) {
-            tokens.push(
-              <ConnectorToken key={`research-connector-${techIndex}`}>
-                &
-              </ConnectorToken>
-            );
-          }
-
-          tokens.push(
-            <StepToken key={`research-${techIndex}`}>
-              <div className="relative">
-                <select
-                  value={tech}
-                  onChange={(e) => {
-                    const next = techs.map((item, idx) =>
-                      idx === techIndex ? e.target.value : item
-                    );
-                    updateTechs(next);
-                  }}
-                  className={`${sentenceInputClass} w-32 pr-6`}
-                >
-                  <option value="">Select technology...</option>
-                  {GAME_CONSTANTS.technologies.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {getTechnologyLabel(option.value)}
-                    </option>
-                  ))}
-                </select>
-                {techs.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = techs.filter((_, idx) => idx !== techIndex);
-                      updateTechs(next);
-                    }}
-                    className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
-                    aria-label="Remove technology"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            </StepToken>
-          );
-        });
+        const techs = step.tech?.length > 0 ? step.tech : [""];
+        const updateTechs = (tech: string[]) => updateStep({ ...step, tech });
 
         return (
           <SentenceContainer>
-            {tokens}
+            <StepActionLabel text="Research" />
+            {techs.map((tech, techIndex) => (
+              <React.Fragment key={techIndex}>
+                {techIndex > 0 && <ConnectorToken>&</ConnectorToken>}
+                <StepToken>
+                  <div className="relative">
+                    <StepSelect
+                      value={tech}
+                      options={[
+                        { value: "", label: "Select technology..." },
+                        ...RESEARCHABLE_TECHNOLOGIES.filter(
+                          (value) =>
+                            value === tech || !isSameTechnology(value, tech)
+                        ).map((value) => ({
+                          value,
+                          label: getTechnologyLabel(value),
+                          disabled: techs.some(
+                            (item, itemIndex) =>
+                              itemIndex !== techIndex &&
+                              isSameTechnology(item, value)
+                          ),
+                        })),
+                      ]}
+                      currentLabel={getTechnologyLabel(tech)}
+                      onChange={(value) =>
+                        updateTechs(
+                          techs.map((item, itemIndex) =>
+                            itemIndex === techIndex ? value : item
+                          )
+                        )
+                      }
+                      className="w-32 pr-6"
+                    />
+                    {techs.length > 1 && (
+                      <RemoveButton
+                        label="Remove technology"
+                        onClick={() =>
+                          updateTechs(
+                            techs.filter((_, itemIndex) => itemIndex !== techIndex)
+                          )
+                        }
+                      />
+                    )}
+                  </div>
+                </StepToken>
+              </React.Fragment>
+            ))}
             {techs.length < 2 && (
               <StepTokenButton onClick={() => updateTechs([...techs, ""])}>
                 +
@@ -2662,218 +1859,64 @@ const StepEditor = React.memo(function StepEditor({
           </SentenceContainer>
         );
       }
-      case "ageUp": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "ageUp" }>;
+      case "ageUp":
         return (
           <SentenceContainer>
             <StepActionLabel text="Research" />
-            <select
-              value={typedStep.age}
-              onChange={(e) => {
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  age: e.target.value,
-                };
-                onUpdate(index, updatedStep);
-              }}
-              className={`${sentenceInputClass} w-32`}
-            >
-              {GAME_CONSTANTS.ages.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {getAgeLabel(option.value)}
-                </option>
-              ))}
-            </select>
+            <StepSelect
+              value={step.age}
+              options={AGE_OPTIONS}
+              currentLabel={getAgeLabel(step.age)}
+              onChange={(age) => updateStep({ ...step, age })}
+              className="w-32"
+            />
           </SentenceContainer>
         );
-      }
-      case "newAge": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "newAge" }>;
+      case "newAge":
         return (
           <SentenceContainer>
-            <select
-              value={typedStep.age}
-              onChange={(e) => {
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  age: e.target.value,
-                };
-                onUpdate(index, updatedStep);
-              }}
-              className={`${sentenceInputClass} w-32`}
-            >
-              {GAME_CONSTANTS.ages.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {getAgeLabel(option.value)}
-                </option>
-              ))}
-            </select>
+            <StepSelect
+              value={step.age}
+              options={AGE_OPTIONS}
+              currentLabel={getAgeLabel(step.age)}
+              onChange={(age) => updateStep({ ...step, age })}
+              className="w-32"
+            />
             <StepActionLabel text="Reached" />
           </SentenceContainer>
         );
-      }
       case "build": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "build" }>;
-        const buildings = typedStep.buildings || [];
-        const defaultBuildingType =
-          GAME_CONSTANTS.buildings[0]?.value || "house";
-
-        const getFirstUnusedBuildingType = () =>
-          GAME_CONSTANTS.buildings.find(
-            (option) =>
-              !buildings.some(
-                (building) =>
-                  building.type &&
-                  building.type.toLowerCase() === option.value.toLowerCase()
-              )
-          )?.value || null;
-
-        const ensureValidBuildings = (next: Building[]): Building[] => {
-          if (next.length > 0) {
-            return next.map((building) => ({
-              ...building,
-              count: Math.max(1, building.count || 1),
-            }));
-          }
-
-          const fallback = buildings[buildings.length - 1] || {
-            type: defaultBuildingType,
-            count: 1,
-          };
-
-          return [
-            {
-              type: fallback.type || defaultBuildingType,
-              count: Math.max(1, fallback.count || 1),
-            },
-          ];
-        };
-
-        const updateBuildings = (next: Building[]) => {
-          const sanitized = ensureValidBuildings(next);
-          const uniqueTypes = new Set<string>();
-          for (const building of sanitized) {
-            const typeKey = (building.type || "").toLowerCase();
-            if (typeKey && uniqueTypes.has(typeKey)) {
-              return;
-            }
-            if (typeKey) {
-              uniqueTypes.add(typeKey);
-            }
-          }
-          const updatedStep: BuildOrderStep = {
-            ...typedStep,
-            buildings: sanitized,
-          };
-          onUpdate(index, updatedStep);
-        };
-
-        const tokens: React.ReactNode[] = [];
-
-        if (buildings.length > 0) {
-          tokens.push(<StepActionLabel key="build-build-label" text="Build" />);
-        }
-
-        buildings.forEach((building, buildingIndex) => {
-          if (buildingIndex > 0) {
-            tokens.push(
-              <ConnectorToken key={`build-connector-${buildingIndex}`}>
-                &
-              </ConnectorToken>
-            );
-          }
-
-          tokens.push(
-            <StepToken key={`build-${buildingIndex}`}>
-              <div className="flex items-center gap-2">
-                <select
-                  value={
-                    COUNT_OPTIONS.includes(String(building.count || 1))
-                      ? String(building.count || 1)
-                      : "1"
-                  }
-                  onChange={(e) => {
-                    const next = buildings.map((item, idx) =>
-                      idx === buildingIndex
-                        ? {
-                          ...item,
-                          count: Math.max(1, parseInt(e.target.value, 10) || 1),
-                        }
-                        : item
-                    );
-                    updateBuildings(next);
-                  }}
-                  className={`${sentenceInputClass} w-8`}
-                >
-                  {COUNT_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-                <div className="relative">
-                  <select
-                    value={building.type}
-                    onChange={(e) => {
-                      const next = buildings.map((item, idx) =>
-                        idx === buildingIndex
-                          ? {
-                            ...item,
-                            type: e.target.value,
-                          }
-                          : item
-                      );
-                      updateBuildings(next);
-                    }}
-                    className={`${sentenceInputClass} w-32 pr-6`}
-                  >
-                    {getFilteredAllBuildingsForCivilization(civilization).map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {getBuildingLabel(option.value)}
-                      </option>
-                    ))}
-                  </select>
-                  {buildings.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = buildings.filter((_, idx) => idx !== buildingIndex);
-                        updateBuildings(next);
-                      }}
-                      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
-                      aria-label="Remove structure"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              </div>
-            </StepToken>
-          );
-        });
-
-        const canAddMoreBuildings =
-          buildings.length < 2 && getFirstUnusedBuildingType() !== null;
+        const buildings = step.buildings || [];
+        const unusedBuildingType = getUnusedBuildingType(buildings);
+        const updateBuildings = (nextBuildings: Building[]) =>
+          updateStep({ ...step, buildings: nextBuildings });
 
         return (
           <SentenceContainer>
-            {tokens}
-            {canAddMoreBuildings && (
+            <StepActionLabel text="Build" />
+            {buildings.map((building, buildingIndex) => (
+              <React.Fragment key={buildingIndex}>
+                {buildingIndex > 0 && <ConnectorToken>&</ConnectorToken>}
+                <BuildingToken
+                  buildings={buildings}
+                  buildingIndex={buildingIndex}
+                  types={ALL_BUILDING_TYPES.filter((type) =>
+                    isBuildingAllowed(type, civilization)
+                  )}
+                  isTypeAllowed={(type) => isBuildingAllowed(type, civilization)}
+                  onChange={updateBuildings}
+                  isRemovable={buildings.length > 1}
+                />
+              </React.Fragment>
+            ))}
+            {buildings.length < 2 && unusedBuildingType && (
               <StepTokenButton
-                onClick={() => {
-                  const availableType = getFirstUnusedBuildingType();
-                  if (!availableType) {
-                    return;
-                  }
-
+                onClick={() =>
                   updateBuildings([
                     ...buildings,
-                    {
-                      type: availableType,
-                      count: 1,
-                    },
-                  ]);
-                }}
+                    { type: unusedBuildingType, count: 1 },
+                  ])
+                }
               >
                 +
               </StepTokenButton>
@@ -2881,8 +1924,7 @@ const StepEditor = React.memo(function StepEditor({
           </SentenceContainer>
         );
       }
-      case "custom": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "custom" }>;
+      case "custom":
         return (
           <SentenceContainer>
             <StepToken>
@@ -2892,182 +1934,87 @@ const StepEditor = React.memo(function StepEditor({
             </StepToken>
             <input
               type="text"
-              value={typedStep.text || ""}
-              onChange={(e) => {
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  text: e.target.value,
-                };
-                onUpdate(index, updatedStep);
-              }}
+              value={step.text || ""}
+              onChange={(e) => updateStep({ ...step, text: e.target.value })}
               className={`${sentenceInputClass} flex-1 w-full min-w-[24rem] max-w-2xl`}
             />
           </SentenceContainer>
         );
-      }
-      case "trade": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "trade" }>;
+      case "trade":
         return (
           <SentenceContainer>
             <StepToken>
-              <select
-                value={typedStep.action}
-                onChange={(e) => {
-                  const updatedStep: BuildOrderStep = {
-                    ...typedStep,
-                    action: e.target.value as "sell" | "buy",
-                  };
-                  onUpdate(index, updatedStep);
-                }}
-                className={`${sentenceInputClass} w-32`}
-              >
-                {GAME_CONSTANTS.tradeActions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {getTradeActionLabel(option.value)}
-                  </option>
-                ))}
-              </select>
-            </StepToken>
-            <StepToken>
-              <select
-                value={
-                  TRADE_COUNT_OPTIONS.includes(String(typedStep.count || 100))
-                    ? String(typedStep.count || 100)
-                    : "100"
+              <StepSelect
+                value={step.action}
+                options={GAME_CONSTANTS.tradeActions.map(({ value }) => ({
+                  value,
+                  label: getTradeActionLabel(value),
+                }))}
+                onChange={(action) =>
+                  updateStep({ ...step, action: action === "buy" ? "buy" : "sell" })
                 }
-                onChange={(e) => {
-                  const updatedStep: BuildOrderStep = {
-                    ...typedStep,
-                    count: parseInt(e.target.value, 10) || 100,
-                  };
-                  onUpdate(index, updatedStep);
-                }}
-                className={`${sentenceInputClass} w-16`}
-              >
-                {TRADE_COUNT_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+                className="w-32"
+              />
             </StepToken>
             <StepToken>
-              <select
-                value={typedStep.resource || "food"}
-                onChange={(e) => {
-                  const updatedStep: BuildOrderStep = {
-                    ...typedStep,
-                    resource: e.target.value,
-                  };
-                  onUpdate(index, updatedStep);
-                }}
-                className={`${sentenceInputClass} w-32`}
-              >
-                {['food', 'wood', 'stone'].map((resource) => (
-                  <option key={resource} value={resource}>
-                    {getResourceLabel(resource)}
-                  </option>
-                ))}
-              </select>
+              <CountSelect
+                count={step.count || 100}
+                options={TRADE_COUNT_OPTIONS}
+                onChange={(count) => updateStep({ ...step, count })}
+                className="w-16"
+              />
+            </StepToken>
+            <StepToken>
+              <StepSelect
+                value={step.resource || "food"}
+                options={["food", "wood", "stone"].map((resource) => ({
+                  value: resource,
+                  label: getResourceLabel(resource),
+                }))}
+                currentLabel={getResourceLabel(step.resource || "food")}
+                onChange={(resource) => updateStep({ ...step, resource })}
+                className="w-32"
+              />
             </StepToken>
           </SentenceContainer>
         );
-      }
-      case "trainUnit": {
-        const typedStep = step as Extract<
-          BuildOrderStep,
-          { type: "trainUnit" }
-        >;
-        const baseUnitOptions = GAME_CONSTANTS.units.filter((option) => {
-          const labelLower = (option.label || "").toLowerCase();
-          if (labelLower.startsWith("elite")) {
-            return false;
-          }
-          if (EXCLUDED_UNIT_VALUES.has(option.value)) {
-            return false;
-          }
-          return true;
-        });
-        const unitOptions = [
-          ...baseUnitOptions.map((option) => ({
-            value: option.value,
-            label: option.label,
-          })),
-        ];
-
-        if (!unitOptions.some((option) => option.value === "warChariot")) {
-          unitOptions.push({ value: "warChariot", label: "War Chariot" });
-        }
-        const isSingleUnitSelected =
-          typedStep.unit !== undefined &&
-          typedStep.unit !== null &&
-          SINGLE_UNIT_ONLY_UNITS.has(typedStep.unit);
-        const countSelectValue =
-          typedStep.count === "∞"
-            ? "∞"
-            : COUNT_OPTIONS.includes(String(typedStep.count || 1))
-              ? String(typedStep.count || 1)
-              : "1";
-
+      case "trainUnit":
         return (
-          <>
-            <SentenceContainer>
-              <StepActionLabel text="Train" />
-              <StepToken>
-                <div className="flex items-center gap-2">
-                  {!isSingleUnitSelected && (
-                    <select
-                      value={countSelectValue}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        const updatedStep: BuildOrderStep = {
-                          ...typedStep,
-                          count:
-                            value === "∞"
-                              ? "∞"
-                              : parseInt(value, 10) || 1,
-                        };
-                        onUpdate(index, updatedStep);
-                      }}
-                      className={`${sentenceInputClass} w-10`}
-                    >
-                      {COUNT_OPTIONS_WITH_INFINITY.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <select
-                    value={typedStep.unit || ""}
-                    onChange={(e) => {
-                      const selectedUnit = e.target.value;
-                      const updatedStep: BuildOrderStep = {
-                        ...typedStep,
-                        unit: selectedUnit,
-                        count: SINGLE_UNIT_ONLY_UNITS.has(selectedUnit)
-                          ? 1
-                          : typedStep.count,
-                      };
-                      onUpdate(index, updatedStep);
-                    }}
-                    className={`${sentenceInputClass} w-32`}
-                  >
-                    <option value="">Select unit...</option>
-                    {unitOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label || getUnitLabel(option.value)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </StepToken>
-            </SentenceContainer>
-          </>
+          <SentenceContainer>
+            <StepActionLabel text="Train" />
+            <StepToken>
+              <div className="flex items-center gap-2">
+                {!SINGLE_UNIT_ONLY_UNITS.has(step.unit) && (
+                  <StepSelect
+                    value={String(step.count || 1)}
+                    options={toSelectOptions(COUNT_OPTIONS_WITH_INFINITY)}
+                    onChange={(count) =>
+                      updateStep({
+                        ...step,
+                        count: count === "∞" ? count : Number(count) || 1,
+                      })
+                    }
+                    className="w-10"
+                  />
+                )}
+                <StepSelect
+                  value={step.unit || ""}
+                  options={UNIT_OPTIONS}
+                  currentLabel={getUnitLabel(step.unit || "")}
+                  onChange={(unit) =>
+                    updateStep({
+                      ...step,
+                      unit,
+                      count: SINGLE_UNIT_ONLY_UNITS.has(unit) ? 1 : step.count,
+                    })
+                  }
+                  className="w-32"
+                />
+              </div>
+            </StepToken>
+          </SentenceContainer>
         );
-      }
-      case "decision": {
-        const typedStep = step as Extract<BuildOrderStep, { type: "decision" }>;
+      case "decision":
         return (
           <SentenceContainer>
             <StepToken>
@@ -3077,17 +2024,17 @@ const StepEditor = React.memo(function StepEditor({
             </StepToken>
             <input
               type="text"
-              value={typedStep.text || ""}
+              value={step.text || ""}
               ref={decisionInputRef}
               onChange={(e) => {
                 const { selectionStart, value } = e.target;
                 decisionCaretPositionRef.current =
                   selectionStart ?? value.length;
-                const updatedStep: BuildOrderStep = {
-                  ...typedStep,
-                  text: e.target.value,
-                };
-                onUpdate(index, updatedStep, { skipResourceRecalculation: true });
+                onUpdate(
+                  index,
+                  { ...step, text: value },
+                  { skipResourceRecalculation: true }
+                );
               }}
               onFocus={(e) => {
                 const { selectionStart, value } = e.currentTarget;
@@ -3108,45 +2055,29 @@ const StepEditor = React.memo(function StepEditor({
             />
           </SentenceContainer>
         );
-      }
-      case "collectGold": {
-        const typedStep = step as Extract<
-          BuildOrderStep,
-          { type: "collectGold" }
-        >;
+      case "collectGold":
         return (
-          <select
-            value={typedStep.task || ""}
-            onChange={(e) => {
-              const selectedTask = e.target.value as CollectGoldVariant | "";
-              const metadata = selectedTask
-                ? COLLECT_GOLD_TASK_METADATA[selectedTask]
+          <StepSelect
+            value={step.task || ""}
+            options={[
+              { value: "", label: "Select task..." },
+              ...COLLECT_GOLD_VARIANT_OPTIONS,
+            ]}
+            currentLabel={convertTaskToReadableText(step.task || "")}
+            onChange={(task) => {
+              const metadata = task
+                ? COLLECT_GOLD_TASK_METADATA[task as CollectGoldVariant]
                 : undefined;
-
-              const updatedStep: BuildOrderStep = {
-                ...typedStep,
-                task: selectedTask,
+              updateStep({
+                ...step,
+                task,
                 count:
-                  metadata && "count" in metadata
-                    ? metadata.count
-                    : typedStep.count,
-              };
-              onUpdate(index, updatedStep);
+                  metadata && "count" in metadata ? metadata.count : step.count,
+              });
             }}
-            className={`${sentenceInputClass} w-56`}
-          >
-            <option value="">Select task...</option>
-            {COLLECT_GOLD_VARIANT_OPTIONS.map((option, optionIndex) => (
-              <option
-                key={`${option.value}-${optionIndex}`}
-                value={option.value}
-              >
-                {option.label}
-              </option>
-            ))}
-          </select>
+            className="w-56"
+          />
         );
-      }
       default:
         return null;
     }
@@ -3414,4 +2345,174 @@ function useGroupedStepElements(
     focusedDecisionIndex,
     handleDecisionFocusChange,
   ]);
+}
+
+interface SelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+function toSelectOptions(values: readonly string[]): SelectOption[] {
+  return values.map((value) => ({ value, label: value }));
+}
+
+// Older builds contain values that can't be picked anymore. These are listed as
+// well, so they stay visible and only change when the author picks another one.
+function StepSelect({
+  value,
+  options,
+  currentLabel = value,
+  onChange,
+  className,
+}: {
+  value: string;
+  options: SelectOption[];
+  currentLabel?: string;
+  onChange: (value: string) => void;
+  className: string;
+}) {
+  const isListed = options.some((option) => option.value === value);
+
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={`${sentenceInputClass} ${className}`}
+    >
+      {!isListed && <option value={value}>{currentLabel}</option>}
+      {options.map((option) => (
+        <option
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+        >
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function CountSelect({
+  count,
+  options = COUNT_OPTIONS,
+  onChange,
+  className = "w-8",
+}: {
+  count: number | undefined;
+  options?: readonly string[];
+  onChange: (count: number) => void;
+  className?: string;
+}) {
+  return (
+    <StepSelect
+      value={String(count || 1)}
+      options={toSelectOptions(options)}
+      onChange={(value) => onChange(Number(value) || 1)}
+      className={className}
+    />
+  );
+}
+
+function TaskSelect({
+  task,
+  onChange,
+}: {
+  task: string;
+  onChange: (task: string) => void;
+}) {
+  return (
+    <StepSelect
+      value={normalizeVillagerTaskValue(task)}
+      options={SORTED_NEW_VILLAGER_TASKS.map((value) => ({
+        value,
+        label: convertTaskToReadableText(value),
+      }))}
+      currentLabel={task ? convertTaskToReadableText(task) : "Select task..."}
+      onChange={onChange}
+      className="w-32"
+    />
+  );
+}
+
+function BuildingToken({
+  buildings,
+  buildingIndex,
+  types,
+  isTypeAllowed,
+  onChange,
+  isRemovable,
+}: {
+  buildings: Building[];
+  buildingIndex: number;
+  types: readonly string[];
+  isTypeAllowed: (type: string) => boolean;
+  onChange: (buildings: Building[]) => void;
+  isRemovable: boolean;
+}) {
+  const building = buildings[buildingIndex];
+  const getLabel = (type: string) =>
+    `${getBuildingLabel(type)}${isTypeAllowed(type) ? "" : " (Unavailable)"}`;
+  const isUsedByAnother = (type: string) =>
+    buildings.some((item, index) => index !== buildingIndex && item.type === type);
+  const updateBuilding = (changes: Partial<Building>) =>
+    onChange(
+      buildings.map((item, index) =>
+        index === buildingIndex ? { ...item, ...changes } : item
+      )
+    );
+
+  return (
+    <StepToken>
+      <div className="flex items-center gap-2">
+        <CountSelect
+          count={building.count}
+          onChange={(count) => updateBuilding({ count })}
+        />
+        <div className="relative">
+          <StepSelect
+            value={building.type}
+            options={types.map((type) => ({
+              value: type,
+              label: getLabel(type),
+              disabled: !isTypeAllowed(type) || isUsedByAnother(type),
+            }))}
+            currentLabel={getLabel(building.type)}
+            onChange={(type) => updateBuilding({ type })}
+            className="w-32 pr-6"
+          />
+          {isRemovable && (
+            <RemoveButton
+              label="Remove structure"
+              onClick={() =>
+                onChange(buildings.filter((_, index) => index !== buildingIndex))
+              }
+            />
+          )}
+        </div>
+      </div>
+    </StepToken>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="absolute -top-2 -right-2 text-xs text-foreground hover:text-cancel cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
+      aria-label={label}
+    >
+      ×
+    </button>
+  );
+}
+
+function StepWord({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
+      {children}
+    </span>
+  );
 }

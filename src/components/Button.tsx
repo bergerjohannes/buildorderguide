@@ -30,7 +30,7 @@ export default function Button({
 
   return (
     <button
-      className={`${getVariantClasses()} ${fullWidth ? "w-full" : ""} rounded-default font-medium transition-colors duration-200 focus:outline-none cursor-pointer px-4 py-2 text-sm ${className}`}
+      className={`${getVariantClasses()} ${fullWidth ? "w-full" : ""} rounded-default font-medium transition-colors duration-200 focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-sm ${className}`}
       {...props}
     >
       {children}

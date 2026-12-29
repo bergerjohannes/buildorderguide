@@ -57,7 +57,7 @@ const TextNote = ({ text }: { text: string }) => (
 );
 
 // Phase Component
-const BuildPhase = ({
+export const BuildPhase = ({
   checkpoint,
   index,
   previousCheckpoint,
@@ -106,12 +106,6 @@ const BuildPhase = ({
   const shouldShowResources = hasResourceChanges() || hasResourceNotes();
   const hasGenericNotes =
     checkpoint.genericNotes && checkpoint.genericNotes.length > 0;
-  const shouldShowCheckpoint = shouldShowResources || hasGenericNotes;
-
-  // Don't render checkpoint if there's nothing to show
-  if (!shouldShowCheckpoint) {
-    return null;
-  }
 
   const getResourceDifference = (resource: string): number | undefined => {
     if (!previousCheckpoint) return undefined;
@@ -208,7 +202,7 @@ const BuildPhase = ({
       </div>
 
       {/* Phase Content */}
-      <div className="p-4 sm:p-6">
+      <div className="p-4 sm:p-6 empty:hidden">
         {/* Resources */}
         {shouldShowResources && (
           <div className="space-y-2 sm:space-y-3">
@@ -216,8 +210,8 @@ const BuildPhase = ({
               const count = checkpoint.villagers[
                 resource as keyof typeof checkpoint.villagers
               ] as number;
-              if (count > 0) {
-                const note = getResourceNote(resource);
+              const note = getResourceNote(resource);
+              if (count > 0 || note) {
                 const difference = getResourceDifference(resource);
                 return (
                   <ResourceItem
@@ -295,7 +289,7 @@ export default function AlternativeCheckpointDisplay({
           )}
 
           {/* Alternative Content */}
-          <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+          <div className="space-y-4 sm:space-y-6 p-4 sm:p-6 empty:hidden">
             {alternative.checkpoints.map((checkpoint, index) => {
               // For the first alternative checkpoint, use the last common checkpoint as context
               // For subsequent checkpoints, use the previous checkpoint within the alternative

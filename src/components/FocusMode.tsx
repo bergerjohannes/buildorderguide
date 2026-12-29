@@ -5,6 +5,8 @@ import ResourceIcon from "@/components/ResourceIcon";
 import EmptyState from "@/components/EmptyState";
 import { Build } from "@/types/build";
 import { BuildOrderStep } from "@/types/buildFormat";
+import { getFarmChangesByStep } from "@/lib/stepCounts";
+import { recalculateStepResources } from "@/lib/stepResources";
 import { describeBuildStep } from "@/lib/stepDescriptions";
 import { toTitleCaseLabel } from "@/lib/text";
 import Button from "@/components/Button";
@@ -62,10 +64,6 @@ const formatPathTitle = (text: string | undefined, index: number): string => {
     const parts = trimmed.split("→");
     return parts[parts.length - 1].trim();
   }
-  if (trimmed.includes("+")) {
-    const parts = trimmed.split("+");
-    return parts[parts.length - 1].trim();
-  }
   return toTitleCaseLabel(trimmed);
 };
 
@@ -108,14 +106,12 @@ const buildFocusStructure = (steps: BuildOrderStep[]): FocusStructure => {
     currentSteps.push(entry);
   }
 
-  if (currentSteps.length > 0 || branches.length === 0) {
-    const title = formatPathTitle(optionSeedText, branches.length);
-    branches.push({
-      id: `${branches.length}-${title}`,
-      title,
-      steps: currentSteps,
-    });
-  }
+  const lastTitle = formatPathTitle(optionSeedText, branches.length);
+  branches.push({
+    id: `${branches.length}-${lastTitle}`,
+    title: lastTitle,
+    steps: currentSteps,
+  });
 
   return {
     commonSteps,
@@ -161,9 +157,19 @@ export default function FocusMode({ build }: FocusModeProps) {
     [build]
   );
 
+  const steps = React.useMemo(
+    () => recalculateStepResources(build.build ?? []),
+    [build.build]
+  );
+
   const focusStructure = React.useMemo(
-    () => buildFocusStructure(build.build ?? []),
-    [build.build, buildIdentifier]
+    () => buildFocusStructure(steps),
+    [steps]
+  );
+
+  const farmChangesByStep = React.useMemo(
+    () => getFarmChangesByStep(steps),
+    [steps]
   );
 
   const [selectedBranchIndex, setSelectedBranchIndex] = React.useState<number | null>(null);
@@ -254,7 +260,10 @@ export default function FocusMode({ build }: FocusModeProps) {
         currentStep,
         currentStepEntry?.originalIndex ?? stepIndex,
         villagerCount,
-        { includeAgeTransitions: true }
+        {
+          includeAgeTransitions: true,
+          farmChanges: farmChangesByStep.get(currentStep),
+        }
       )
     : "";
 
@@ -285,28 +294,31 @@ export default function FocusMode({ build }: FocusModeProps) {
           {isAtDecisionPrompt ? (
             <div className="flex-1 flex flex-col items-center justify-center px-6 gap-3">
               <div className="flex flex-col gap-3 w-full max-w-xs">
-                {focusStructure.branches.map((branch, idx) => (
-                  <Button
-                    key={branch.id}
-                    type="button"
-                    onClick={() => {
-                      const branchLength = branch.steps.length;
-                      const decisionPosition = decisionIndex ?? commonSteps.length;
-                      const nextIndex =
-                        branchLength > 0
-                          ? decisionPosition + 1
-                          : decisionPosition;
-                      setSelectedBranchIndex(idx);
-                      setStepIndex(nextIndex);
-                    }}
-                    fullWidth
-                  >
-                    <span className="flex items-center justify-center gap-2 text-base sm:text-lg">
-                      <span aria-hidden>→</span>
+                {focusStructure.branches.map((branch, idx) =>
+                  branch.steps.length > 0 ? (
+                    <Button
+                      key={branch.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBranchIndex(idx);
+                        setStepIndex((decisionIndex ?? commonSteps.length) + 1);
+                      }}
+                      fullWidth
+                    >
+                      <span className="flex items-center justify-center gap-2 text-base sm:text-lg">
+                        <span aria-hidden>→</span>
+                        {branch.title}
+                      </span>
+                    </Button>
+                  ) : (
+                    <p
+                      key={branch.id}
+                      className="text-base sm:text-lg text-foreground text-center text-pretty"
+                    >
                       {branch.title}
-                    </span>
-                  </Button>
-                ))}
+                    </p>
+                  )
+                )}
               </div>
             </div>
           ) : (

@@ -1,7 +1,11 @@
 import { BuildOrderStep, Resources } from "@/types/buildFormat";
 import { getCollectGoldTaskMetadata } from "@/lib/collectGoldTasks";
 import { getTechnologyLabel } from "@/lib/gameConstants";
-import { taskToResource, createEmptyResourceSnapshot } from "@/lib/taskUtils";
+import {
+  createEmptyResourceSnapshot,
+  isSameTask,
+  taskToResource,
+} from "@/lib/taskUtils";
 
 export interface BuildValidationError {
   message: string;
@@ -90,8 +94,8 @@ export function validateBuildOrder(
     for (const { step, index } of path) {
       if (step.type === "research" && step.tech) {
         for (const tech of step.tech) {
-          if (researchedTechs.has(tech)) {
-            const firstIndex = researchedTechs.get(tech)!;
+          const firstIndex = researchedTechs.get(tech.toLowerCase());
+          if (firstIndex !== undefined) {
             const techName = getTechnologyLabel(tech);
             addError({
               message: `Technology "${techName}" is researched multiple times in the same path (steps ${
@@ -101,7 +105,7 @@ export function validateBuildOrder(
               severity: "error",
             });
           } else {
-            researchedTechs.set(tech, index);
+            researchedTechs.set(tech.toLowerCase(), index);
           }
         }
       }
@@ -121,6 +125,17 @@ export function validateBuildOrder(
       }
     }
   }
+
+  // Every build starts in the Dark Age, so it cannot be researched or reached
+  steps.forEach((step, index) => {
+    if ((step.type === "ageUp" || step.type === "newAge") && step.age === "darkAge") {
+      addError({
+        message: `Step ${index + 1}: Dark Age is the starting age. Choose a later age.`,
+        stepIndex: index,
+        severity: "error",
+      });
+    }
+  });
 
   // Check age-related rules within each possible path
   for (const path of alternativePaths) {
@@ -250,7 +265,7 @@ export function validateBuildOrder(
       }
 
       // Check 1: Cannot move villagers from a task to the same task
-      if (fromTask === toTask) {
+      if (isSameTask(fromTask, toTask)) {
         addError({
           message: `Step ${index + 1}: Cannot move villagers from ${fromTask} to ${
             toTask
