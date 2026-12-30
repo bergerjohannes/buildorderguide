@@ -10,6 +10,7 @@ import {
   getTechnologyLabel,
   getUnitLabel,
 } from "@/lib/gameConstants";
+import { getBuildingRule, isAvailable } from "@/lib/gameRules";
 import { convertTaskToReadableText } from "@/lib/stepParser";
 import { pluralize } from "@/lib/pluralization";
 import { formatMoveTaskLabel } from "@/lib/stepDescriptions";
@@ -228,15 +229,16 @@ function countVillagersSentToWood(step: BuildOrderStep): number {
   return 0;
 }
 
-function getMillName(civilization: string): string {
-  return civilization === "Poles" ? "Folwark" : "Mill";
+/** The building that works as a mill for the civilization. */
+function getMillType(civilization: string): string {
+  const millType = ["mill", "folwark", "settlement"].find((type) =>
+    isAvailable(getBuildingRule(type), civilization)
+  );
+  return millType ?? "mill";
 }
 
 function countMillsInStep(step: BuildOrderStep, civilization: string): number {
-  return countBuildingsInStep(
-    step,
-    civilization === "Poles" ? "folwark" : "mill"
-  );
+  return countBuildingsInStep(step, getMillType(civilization));
 }
 
 function extractBuildingsFromStep(
@@ -260,11 +262,11 @@ function extractBuildingsFromStep(
       // Skip farms (handled in food notes)
       if (building.type === "farm") return;
 
-      // For Poles: skip folwarks (handled in food notes), but show mills normally
-      if (civilization === "Poles" && building.type === "folwark") return;
+      // Skip mills, folwarks and settlements (handled in food notes)
+      if (building.type === getMillType(civilization)) return;
 
-      // For other civs: skip mills (handled in food notes), but show folwarks normally
-      if (civilization !== "Poles" && building.type === "mill") return;
+      // Older South American builds have mills instead of settlements
+      if (building.type === "mill" && civilization !== "Poles") return;
 
       // Skip lumber camps, mining camps, and mule carts in checkpoint notes
       if (
@@ -295,7 +297,7 @@ function extractBuildingsFromStep(
         name: formatBuildingName(building.type),
         count: isWallType ? undefined : building.count || 1,
         suffix: isBarracksBeforeMill
-          ? ` before ${getMillName(civilization)}`
+          ? ` before ${getBuildingLabel(getMillType(civilization))}`
           : undefined,
         optional: step.optional,
       });
@@ -804,11 +806,13 @@ function buildCheckpoints(
     const hasStarted =
       actions.length > 0 || !villagersAreEqual(currentVillagers, emptyVillagers);
     const isDarkAge = currentCheckpointType === "dark_age";
-    const millName = getMillName(civilization);
+    const millType = getMillType(civilization);
+    const millName = getBuildingLabel(millType);
     const isMillSkipped =
       isPhaseFinished &&
       hasStarted &&
       isDarkAge &&
+      millType !== "settlement" && // Needed for wood as well, so never skipped
       !isMillMentioned &&
       [mills, previousMills].every(
         ({ required, optional }) => required + optional === 0

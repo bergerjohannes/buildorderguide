@@ -1387,6 +1387,10 @@
       "label": "Folwark"
     },
     {
+      "value": "settlement",
+      "label": "Settlement"
+    },
+    {
       "value": "fortifiedChurch",
       "label": "Fortified Church"
     }

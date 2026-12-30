@@ -7,7 +7,7 @@ import BuildStepRenderer from "./BuildStepRenderer";
 import EmptyState from "@/components/EmptyState";
 import ResourceIcon from "@/components/ResourceIcon";
 import Image from "next/image";
-import { validateBuildOrder } from "@/lib/buildValidation";
+import { formatStepProblem, validateBuildOrder } from "@/lib/buildValidation";
 import { getFarmChangesByStep } from "@/lib/stepCounts";
 import { formatUptime, getUptimesByStep } from "@/lib/uptime";
 import ValidationWarnings from "@/components/ValidationWarnings";
@@ -33,12 +33,15 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     return <EmptyState text="No build steps defined for this build." />;
   }
 
-  // Validate the build and collect any errors/warnings
-  const validationResult = validateBuildOrder(build.build);
-
-  // If there are validation errors, show only the errors and don't render the build
-  if (!validationResult.isValid) {
-    return <ValidationWarnings errors={validationResult.errors} title="Cannot Display Build Order" />;
+  // If there are problems, show only these and don't render the build
+  const problems = validateBuildOrder(build.build);
+  if (problems.length > 0) {
+    return (
+      <ValidationWarnings
+        messages={problems.map(formatStepProblem)}
+        title="Cannot Display Build Order"
+      />
+    );
   }
 
   const uptimesByStep = getUptimesByStep(build.build, build.civilization);

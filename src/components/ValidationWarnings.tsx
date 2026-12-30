@@ -1,13 +1,12 @@
 import React from "react";
-import { BuildValidationError } from "@/lib/buildValidation";
 
 interface ValidationWarningsProps {
-  errors: BuildValidationError[];
+  messages: string[];
   title: string;
 }
 
-export default function ValidationWarnings({ errors, title }: ValidationWarningsProps) {
-  if (errors.length === 0) return null;
+export default function ValidationWarnings({ messages, title }: ValidationWarningsProps) {
+  if (messages.length === 0) return null;
 
   return (
     <div className="bg-background rounded-default shadow-default overflow-hidden p-6 mb-6">
@@ -20,9 +19,9 @@ export default function ValidationWarnings({ errors, title }: ValidationWarnings
         <div className="flex-1">
           <h3 className="text-lg font-semibold text-foreground mb-3">{title}</h3>
           <div className="space-y-2">
-            {errors.map((error, index) => (
+            {messages.map((message, index) => (
               <p key={index} className="text-foreground/80 text-sm text-pretty">
-                {error.message}
+                {message}
               </p>
             ))}
           </div>

@@ -50,7 +50,11 @@ import {
   isCurrentTech,
   isFreeTech,
 } from "@/lib/gameRules";
-import { getPublishErrors, validateStepRequirements } from "@/lib/stepRequirements";
+import {
+  canBeOptional,
+  getPublishErrors,
+  getStepProblems,
+} from "@/lib/stepRequirements";
 
 type StepType = BuildOrderStep["type"];
 
@@ -186,6 +190,7 @@ const UNIT_OPTIONS = [
     ({ value, label }) =>
       !label.toLowerCase().startsWith("elite") &&
       !EXCLUDED_UNIT_VALUES.has(value) &&
+      getUnitRule(value) && // King and Xolotl Warrior can't be trained
       value !== "warChariot"
   ),
   { value: "warChariot", label: "War Chariot" },
@@ -194,6 +199,7 @@ const UNIT_OPTIONS = [
 const MOVE_VILLAGER_ALLOWED_BUILDINGS = [
   "mill",
   "folwark",
+  "settlement",
   "lumberCamp",
   "miningCamp",
   "dock",
@@ -2102,8 +2108,8 @@ const StepEditor = React.memo(function StepEditor({
           ))}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {/* A decision only names a path, so it can't be optional */}
-          {step.type !== "decision" && (
+          {/* Older builds have optional age steps, which can still be changed */}
+          {(canBeOptional(step) || step.optional) && (
             <OptionalToggle
               isOptional={step.optional ?? false}
               onChange={(isOptional) =>
@@ -2170,7 +2176,7 @@ function useGroupedStepElements(
     if (!steps) return [];
 
     const totalSteps = steps.length;
-    const stepProblems = validateStepRequirements(steps, civilization);
+    const stepProblems = getStepProblems(steps, civilization);
     const getProblems = (index: number) =>
       stepProblems
         .filter(({ stepIndex }) => stepIndex === index)
