@@ -61,6 +61,11 @@ label {
   cursor: pointer;
 }
 
+/* Keep the page from scrolling behind the open mobile menu */
+:root:has(.mobile-menu[open]) {
+  overflow: hidden;
+}
+
 /* Line clamp utility */
 .line-clamp-2 {
   display: -webkit-box;
