@@ -7,6 +7,7 @@ import {
   Checkpoint,
   VillagerDistribution,
 } from "@/types/build";
+import DecisionHeader from "@/components/DecisionHeader";
 import ResourceIcon from "@/components/ResourceIcon";
 import { getAgeImagePath } from "@/lib/imageUtils";
 import { formatUptime } from "@/lib/uptime";
@@ -265,37 +266,29 @@ export default function AlternativeCheckpointDisplay({
     <div className="space-y-6">
       {/* Render common checkpoints once at the top */}
       {commonCheckpoints.length > 0 && (
-        <div className="bg-background rounded-default overflow-hidden">
-          <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
-            {commonCheckpoints.map((checkpoint, index) => (
-              <BuildPhase
-                key={index}
-                checkpoint={checkpoint}
-                index={index}
-                previousCheckpoint={
-                  index > 0 ? commonCheckpoints[index - 1] : undefined
-                }
-              />
-            ))}
-          </div>
+        <div className="space-y-4 sm:space-y-6">
+          {commonCheckpoints.map((checkpoint, index) => (
+            <BuildPhase
+              key={index}
+              checkpoint={checkpoint}
+              index={index}
+              previousCheckpoint={
+                index > 0 ? commonCheckpoints[index - 1] : undefined
+              }
+            />
+          ))}
         </div>
       )}
 
       {/* Render alternative-specific checkpoints */}
       {alternatives.map((alternative, altIndex) => (
-        <div
-          key={altIndex}
-          className="bg-background rounded-default overflow-hidden"
-        >
-          {/* Decision Header */}
+        <div key={altIndex} className="space-y-4">
           {alternative.decisionText && (
-            <div className="bg-primary text-foreground px-4 py-3 font-bold text-lg text-center">
-              {alternative.decisionText}
-            </div>
+            <DecisionHeader text={alternative.decisionText} />
           )}
 
           {/* Alternative Content */}
-          <div className="space-y-4 sm:space-y-6 p-4 sm:p-6 empty:hidden">
+          <div className="space-y-4 sm:space-y-6 empty:hidden">
             {alternative.checkpoints.map((checkpoint, index) => {
               // For the first alternative checkpoint, use the last common checkpoint as context
               // For subsequent checkpoints, use the previous checkpoint within the alternative

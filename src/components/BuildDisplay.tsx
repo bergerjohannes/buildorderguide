@@ -5,6 +5,7 @@ import { Build } from "@/types/build";
 import { BuildOrderStep } from "@/types/buildFormat";
 import BuildStepRenderer from "./BuildStepRenderer";
 import EmptyState from "@/components/EmptyState";
+import DecisionHeader from "@/components/DecisionHeader";
 import ResourceIcon from "@/components/ResourceIcon";
 import Image from "next/image";
 import { formatStepProblem, validateBuildOrder } from "@/lib/buildValidation";
@@ -399,12 +400,9 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     return (
       <div className="space-y-6">
         {alternatives.map((alternative, altIndex) => (
-          <div key={altIndex}>
-            {/* Decision Header */}
+          <div key={altIndex} className="space-y-4">
             {alternative.decisionText && (
-              <div className="bg-primary text-foreground px-4 py-3 font-bold text-lg text-center mb-2">
-                {alternative.decisionText}
-              </div>
+              <DecisionHeader text={alternative.decisionText} />
             )}
 
             {/* Alternative Content */}
