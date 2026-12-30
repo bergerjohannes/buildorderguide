@@ -10,6 +10,8 @@ export interface SelectOption {
 }
 
 interface StepSelectProps {
+  // Describes the select to screen readers
+  label: string;
   value: string;
   options: SelectOption[];
   currentLabel?: string;
@@ -20,6 +22,7 @@ interface StepSelectProps {
 // Older builds contain values that can't be picked anymore. These are listed as
 // well, so they stay visible and only change when the author picks another one.
 export default function StepSelect({
+  label,
   value,
   options,
   currentLabel = value,
@@ -33,6 +36,7 @@ export default function StepSelect({
 
   return (
     <Combobox
+      ariaLabel={label}
       value={value}
       options={listedOptions}
       onChange={(nextValue) => {

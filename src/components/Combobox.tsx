@@ -17,9 +17,6 @@ type ComboboxState =
       shouldScrollToActive: boolean;
     };
 
-// Short lists don't need the on-screen keyboard on touch devices
-const MIN_OPTIONS_FOR_TOUCH_KEYBOARD = 8;
-
 interface ComboboxProps<Option extends SearchableOption> {
   value: string | undefined;
   options: Option[];
@@ -27,7 +24,7 @@ interface ComboboxProps<Option extends SearchableOption> {
   // Text shown while nothing is typed, usually the label of the current value
   displayText: string;
   inputID?: string;
-  ariaLabel?: string;
+  ariaLabel: string;
   className?: string;
   triggerClassName: string;
   inputClassName?: string;
@@ -161,13 +158,16 @@ export default function Combobox<Option extends SearchableOption>({
     if (event.target !== inputRef.current) event.preventDefault();
   }
 
-  function handleTriggerClick() {
+  function handleTriggerClick(event: React.MouseEvent) {
     inputRef.current?.focus();
     if (!isOpen) {
       openWithQuery("");
-    } else if (!query) {
-      close();
+      return;
     }
+
+    // Clicking into the typed text only moves the cursor
+    if (query && event.target === inputRef.current) return;
+    close();
   }
 
   return (
@@ -193,9 +193,6 @@ export default function Combobox<Option extends SearchableOption>({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          inputMode={
-            options.length < MIN_OPTIONS_FOR_TOUCH_KEYBOARD ? "none" : "text"
-          }
           value={query}
           placeholder={displayText}
           onChange={(event) => openWithQuery(event.target.value)}
@@ -225,11 +222,13 @@ export default function Combobox<Option extends SearchableOption>({
 
       {isOpen && (
         <div
+          // Browsers make scrollable elements a tab stop, which would catch Tab
+          tabIndex={-1}
           // Keeps the focus in the input while clicking or scrolling the list
           onMouseDown={(event) => event.preventDefault()}
           className={`absolute top-full left-0 bg-background dark:bg-muted rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted dark:border-foreground/15 ${menuClassName}`}
         >
-          <div id={listID} role="listbox" aria-label={ariaLabel ?? displayText}>
+          <div id={listID} role="listbox" aria-label={ariaLabel}>
             {visibleOptions.map((option, index) => (
               <div
                 key={option.value}
@@ -249,7 +248,7 @@ export default function Combobox<Option extends SearchableOption>({
                     : "cursor-pointer"
                 } ${
                   index === activeIndex
-                    ? "bg-muted dark:bg-interactive-hover"
+                    ? "bg-muted dark:bg-interactive-hover shadow-[inset_3px_0_0_var(--primary)]"
                     : ""
                 } ${option.value === value ? "font-semibold" : ""}`}
               >
