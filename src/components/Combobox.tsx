@@ -60,8 +60,8 @@ export default function Combobox<Option extends SearchableOption>({
 }: ComboboxProps<Option>) {
   const [state, setState] = useState<ComboboxState>({ type: "closed" });
   const inputRef = useRef<HTMLInputElement>(null);
-  // The active option, or the "No results" message when nothing matches
-  const scrollTargetRef =useRef<HTMLDivElement>(null);
+  // The active option. Without one, the first option or the "No results" message
+  const scrollTargetRef = useRef<HTMLDivElement>(null);
   const listID = useId();
   const currentValueID = useId();
 
@@ -243,7 +243,7 @@ export default function Combobox<Option extends SearchableOption>({
             {visibleOptions.map((option, index) => (
               <div
                 key={option.value}
-                ref={index === activeIndex ? scrollTargetRef : undefined}
+                ref={index === Math.max(activeIndex, 0) ? scrollTargetRef : undefined}
                 id={`${listID}-${index}`}
                 role="option"
                 aria-selected={option.value === value}
