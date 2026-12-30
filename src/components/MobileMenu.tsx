@@ -24,7 +24,7 @@ const MENU_ITEMS: MenuItem[] = [
   {
     href: "/builder",
     label: "Builder",
-    description: "Create your own build order",
+    description: "Create builds on desktop",
     iconPath: "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
     isActive: (pathname) => pathname.startsWith("/builder"),
   },
@@ -109,6 +109,7 @@ export default function MobileMenu() {
                     description={item.description}
                     iconPath={item.iconPath}
                     isActive={item.isActive(pathname)}
+                    isCurrentPage={pathname === item.href}
                     onClick={closeMenu}
                   />
                 </li>
@@ -124,6 +125,7 @@ export default function MobileMenu() {
                 description={currentUser.email ?? "Manage your account"}
                 iconPath={PROFILE_ICON_PATH}
                 isActive={pathname === "/profile"}
+                isCurrentPage={pathname === "/profile"}
                 onClick={closeMenu}
               />
             ) : (
@@ -149,6 +151,7 @@ interface MenuLinkProps {
   description: string;
   iconPath: string;
   isActive: boolean;
+  isCurrentPage: boolean;
   onClick: () => void;
 }
 
@@ -158,15 +161,22 @@ function MenuLink({
   description,
   iconPath,
   isActive,
+  isCurrentPage,
   onClick,
 }: MenuLinkProps) {
+  function getAriaCurrent() {
+    if (isCurrentPage) return "page";
+    if (isActive) return "location";
+    return undefined;
+  }
+
   return (
     <Link
       href={href}
       onClick={onClick}
       prefetch={false}
-      aria-current={isActive ? "page" : undefined}
-      className={`flex min-h-14 items-center gap-4 rounded-default px-3 py-2 transition-colors hover:bg-muted active:bg-interactive-hover ${FOCUS_CLASSES} ${isActive ? "bg-muted" : ""}`}
+      aria-current={getAriaCurrent()}
+      className={`flex min-h-14 items-center gap-4 rounded-default px-3 py-2 transition-colors hover:bg-muted ${FOCUS_CLASSES} ${isActive ? "bg-muted" : "active:bg-interactive-hover"}`}
     >
       <span className={isActive ? "text-primary" : "text-foreground/70"}>
         <Icon path={iconPath} />
