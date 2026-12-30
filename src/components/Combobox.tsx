@@ -58,6 +58,7 @@ export default function Combobox<Option extends SearchableOption>({
   const inputRef = useRef<HTMLInputElement>(null);
   const activeOptionRef = useRef<HTMLDivElement>(null);
   const listID = useId();
+  const currentValueID = useId();
 
   const isOpen = state.type === "open";
   const query = isOpen ? state.query : "";
@@ -184,6 +185,7 @@ export default function Combobox<Option extends SearchableOption>({
           type="text"
           role="combobox"
           aria-label={ariaLabel}
+          aria-describedby={currentValueID}
           aria-expanded={isOpen}
           aria-controls={isOpen ? listID : undefined}
           aria-autocomplete="list"
@@ -202,6 +204,10 @@ export default function Combobox<Option extends SearchableOption>({
             isOpen ? "placeholder:opacity-50" : "placeholder:opacity-100"
           } ${inputClassName}`}
         />
+        {/* The input is empty, so screen readers get the current value from here */}
+        <span id={currentValueID} hidden>
+          {displayText}
+        </span>
         <svg
           aria-hidden="true"
           className={`shrink-0 text-foreground transition-transform ${chevronClassName} ${

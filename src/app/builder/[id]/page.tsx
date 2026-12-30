@@ -1593,8 +1593,9 @@ const StepEditor = React.memo(function StepEditor({
             onChange={(count) => updateStep({ ...step, count })}
           />
         );
+        // The key keeps the select focused when the sentence around it changes
         const taskToken = (
-          <StepToken>
+          <StepToken key="task">
             <TaskSelect label="Task" task={step.task} onChange={handleTaskChange} />
           </StepToken>
         );
