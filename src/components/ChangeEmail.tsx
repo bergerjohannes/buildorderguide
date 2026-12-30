@@ -56,7 +56,7 @@ export default function ChangeEmail() {
           <span className="text-foreground text-sm sm:text-base text-pretty break-all">
             {currentUser?.email || "Not available"}
           </span>
-          {hasPassword && state.type === "closed" && (
+          {hasPassword && (state.type === "closed" || state.type === "sent") && (
             <Button
               variant="secondary"
               aria-label="Change email"
@@ -89,10 +89,11 @@ export default function ChangeEmail() {
           role="status"
           className="mt-4 rounded-default bg-primary/10 border border-primary p-4 text-sm text-primary text-pretty"
         >
-          We sent a link to <span className="break-all">{state.newEmail}</span>.
-          Open it to confirm the change, then sign in again with your new email.
-          Until then, your current email stays active. Didn&apos;t get it? Check
-          your spam folder.
+          If <span className="break-all">{state.newEmail}</span> isn&apos;t
+          already used by another account, we sent a link to it. Open it to
+          confirm the change, then sign in again with your new email. Until
+          then, your current email stays active. Didn&apos;t get it? Check your
+          spam folder or try again.
         </div>
       )}
     </div>

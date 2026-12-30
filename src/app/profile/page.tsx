@@ -51,7 +51,8 @@ export default function ProfilePage() {
               Account information
             </h2>
             <div className="space-y-3 sm:space-y-4 mb-6 sm:mb-8">
-              <ChangeEmail />
+              {/* The key clears the form if another account signs in from a different tab */}
+              <ChangeEmail key={currentUser?.uid} />
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2">
                 <span className="font-medium text-foreground text-sm sm:text-base">
                   Account created
