@@ -69,7 +69,7 @@ function OptionIcon({ option }: { option: DropdownOption }) {
   if (!option.icon) return null;
 
   return (
-    <div className="w-6 h-6 shrink-0 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-3">
+    <div className="w-7 h-7 -my-0.5 shrink-0 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-2">
       <Image
         src={option.icon}
         alt=""
