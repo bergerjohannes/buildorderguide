@@ -1,21 +1,21 @@
 import { BuildOrderStep, Resources } from "@/types/buildFormat";
 import { getCollectGoldTaskMetadata } from "@/lib/collectGoldTasks";
-import { getTechnologyLabel } from "@/lib/gameConstants";
+import { getAgeLabel, getTechnologyLabel } from "@/lib/gameConstants";
+import { pluralize } from "@/lib/pluralization";
 import {
   createEmptyResourceSnapshot,
   isSameTask,
   taskToResource,
 } from "@/lib/taskUtils";
 
-export interface BuildValidationError {
-  message: string;
-  stepIndex?: number;
-  severity: "error" | "warning";
-}
+const PREVIOUS_AGES: Record<string, string> = {
+  castleAge: "feudalAge",
+  imperialAge: "castleAge",
+};
 
-export interface BuildValidationResult {
-  isValid: boolean;
-  errors: BuildValidationError[];
+export interface StepProblem {
+  stepIndex: number;
+  problem: string;
 }
 
 export type IndexedBuildStep = {
@@ -60,29 +60,17 @@ export function splitIntoAlternativePaths(
   return paths;
 }
 
-function getAgeDisplayName(age: string): string {
-  switch (age) {
-    case "feudalAge":
-      return "Feudal Age";
-    case "castleAge":
-      return "Castle Age";
-    case "imperialAge":
-      return "Imperial Age";
-    default:
-      return "Unknown Age";
-  }
+/** For places that list the problems of all steps together. */
+export function formatStepProblem({ stepIndex, problem }: StepProblem): string {
+  return `Step ${stepIndex + 1}: ${problem}`;
 }
 
-export function validateBuildOrder(
-  steps: BuildOrderStep[]
-): BuildValidationResult {
-  const errors: BuildValidationError[] = [];
-  const errorSignatures = new Set<string>();
-  const addError = (error: BuildValidationError) => {
-    const signature = `${error.stepIndex ?? -1}|${error.message}`;
-    if (errorSignatures.has(signature)) return;
-    errorSignatures.add(signature);
-    errors.push(error);
+/** Problems that keep a build from being displayed. */
+export function validateBuildOrder(steps: BuildOrderStep[]): StepProblem[] {
+  // Alternative paths share their first steps, so these are only listed once
+  const problems = new Map<string, StepProblem>();
+  const addProblem = (stepIndex: number, problem: string) => {
+    problems.set(`${stepIndex}|${problem}`, { stepIndex, problem });
   };
 
   const alternativePaths = splitIntoAlternativePaths(steps);
@@ -91,48 +79,33 @@ export function validateBuildOrder(
   for (const path of alternativePaths) {
     const researchedTechs = new Map<string, number>();
     for (const { step, index } of path) {
-      if (step.type === "research" && step.tech) {
-        for (const tech of step.tech) {
-          const firstIndex = researchedTechs.get(tech.toLowerCase());
-          if (firstIndex !== undefined) {
-            const techName = getTechnologyLabel(tech);
-            addError({
-              message: `Technology "${techName}" is researched multiple times in the same path (steps ${
-                firstIndex + 1
-              } and ${index + 1}). Each technology can only be researched once per path.`,
-              stepIndex: index,
-              severity: "error",
-            });
-          } else {
-            researchedTechs.set(tech.toLowerCase(), index);
-          }
+      if (step.type !== "research") continue;
+
+      // Technologies that are not selected yet are empty
+      for (const tech of step.tech?.filter(Boolean) ?? []) {
+        const firstIndex = researchedTechs.get(tech.toLowerCase());
+        if (firstIndex === undefined) {
+          researchedTechs.set(tech.toLowerCase(), index);
+        } else {
+          addProblem(
+            index,
+            `${getTechnologyLabel(tech)} is already researched in step ${firstIndex + 1}.`
+          );
         }
       }
     }
   }
 
-  // Check for empty custom or decision steps
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    if (step.type === "custom" || step.type === "decision") {
-      if (!step.text || step.text.trim() === "") {
-        addError({
-          message: `Step ${i + 1}: Empty custom or decision step.`,
-          stepIndex: i,
-          severity: "error",
-        });
-      }
-    }
-  }
-
-  // Every build starts in the Dark Age, so it cannot be researched or reached
   steps.forEach((step, index) => {
-    if ((step.type === "ageUp" || step.type === "newAge") && step.age === "darkAge") {
-      addError({
-        message: `Step ${index + 1}: Dark Age is the starting age. Choose a later age.`,
-        stepIndex: index,
-        severity: "error",
-      });
+    const isTextStep = step.type === "custom" || step.type === "decision";
+    if (isTextStep && !step.text?.trim()) {
+      addProblem(index, "Enter a text.");
+    }
+
+    // Every build starts in the Dark Age, so it cannot be researched or reached
+    const isAgeStep = step.type === "ageUp" || step.type === "newAge";
+    if (isAgeStep && step.age === "darkAge") {
+      addProblem(index, "Dark Age is the starting age. Choose a later age.");
     }
   });
 
@@ -142,97 +115,37 @@ export function validateBuildOrder(
     const newAgeIndices = new Map<string, number>();
 
     for (const { step, index } of path) {
-      if (step.type === "ageUp") {
-        if (ageUps.has(step.age)) {
-          const firstIndex = ageUps.get(step.age)!;
-          const ageName = getAgeDisplayName(step.age);
-          addError({
-            message: `${ageName} is researched multiple times in the same path (steps ${
-              firstIndex + 1
-            } and ${index + 1}). Each age can only be researched once per path.`,
-            stepIndex: index,
-            severity: "error",
-          });
-        } else {
-          ageUps.set(step.age, index);
-        }
-      } else if (step.type === "newAge") {
+      if (step.type === "newAge" && !newAgeIndices.has(step.age)) {
         newAgeIndices.set(step.age, index);
       }
+      if (step.type !== "ageUp") continue;
+
+      const firstIndex = ageUps.get(step.age);
+      if (firstIndex === undefined) {
+        ageUps.set(step.age, index);
+      } else {
+        addProblem(
+          index,
+          `${getAgeLabel(step.age)} is already researched in step ${firstIndex + 1}.`
+        );
+      }
     }
 
-    // Check that newAge comes after ageUp in the same path
+    // The same message in every path, as a shared step only shows it once
     for (const [age, newAgeIndex] of newAgeIndices) {
       const ageUpIndex = ageUps.get(age);
-      const ageName = getAgeDisplayName(age);
-      if (ageUpIndex === undefined) {
-        addError({
-          message: `${ageName} reached (step ${
-            newAgeIndex + 1
-          }) without researching it first. You must research an age before reaching it.`,
-          stepIndex: newAgeIndex,
-          severity: "error",
-        });
-      } else if (newAgeIndex <= ageUpIndex) {
-        addError({
-          message: `${ageName} reached (step ${
-            newAgeIndex + 1
-          }) before researching it (step ${
-            ageUpIndex + 1
-          }). The age must be researched before it can be reached.`,
-          stepIndex: newAgeIndex,
-          severity: "error",
-        });
+      if (ageUpIndex === undefined || newAgeIndex < ageUpIndex) {
+        addProblem(newAgeIndex, `Research ${getAgeLabel(age)} before this step.`);
       }
     }
 
-    // Check that Castle Age requires Feudal Age to be reached first in this path
-    if (ageUps.has("castleAge")) {
-      const castleUpIndex = ageUps.get("castleAge")!;
-      const feudalReachedIndex = newAgeIndices.get("feudalAge");
-      if (feudalReachedIndex === undefined) {
-        addError({
-          message: `Castle Age is researched (step ${
-            castleUpIndex + 1
-          }) but Feudal Age was never reached in this path. You must reach Feudal Age before researching Castle Age.`,
-          stepIndex: castleUpIndex,
-          severity: "error",
-        });
-      } else if (castleUpIndex <= feudalReachedIndex) {
-        addError({
-          message: `Castle Age is researched (step ${
-            castleUpIndex + 1
-          }) before reaching Feudal Age (step ${
-            feudalReachedIndex + 1
-          }). You must reach Feudal Age before researching Castle Age.`,
-          stepIndex: castleUpIndex,
-          severity: "error",
-        });
-      }
-    }
+    for (const [age, previousAge] of Object.entries(PREVIOUS_AGES)) {
+      const ageUpIndex = ageUps.get(age);
+      if (ageUpIndex === undefined) continue;
 
-    // Check that Imperial Age requires Castle Age to be reached first in this path
-    if (ageUps.has("imperialAge")) {
-      const imperialUpIndex = ageUps.get("imperialAge")!;
-      const castleReachedIndex = newAgeIndices.get("castleAge");
-      if (castleReachedIndex === undefined) {
-        addError({
-          message: `Imperial Age is researched (step ${
-            imperialUpIndex + 1
-          }) but Castle Age was never reached in this path. You must reach Castle Age before researching Imperial Age.`,
-          stepIndex: imperialUpIndex,
-          severity: "error",
-        });
-      } else if (imperialUpIndex <= castleReachedIndex) {
-        addError({
-          message: `Imperial Age is researched (step ${
-            imperialUpIndex + 1
-          }) before reaching Castle Age (step ${
-            castleReachedIndex + 1
-          }). You must reach Castle Age before researching Imperial Age.`,
-          stepIndex: imperialUpIndex,
-          severity: "error",
-        });
+      const reachedIndex = newAgeIndices.get(previousAge);
+      if (reachedIndex === undefined || ageUpIndex < reachedIndex) {
+        addProblem(ageUpIndex, `Reach ${getAgeLabel(previousAge)} before this step.`);
       }
     }
   }
@@ -265,61 +178,55 @@ export function validateBuildOrder(
 
       // Check 1: Cannot move villagers from a task to the same task
       if (isSameTask(fromTask, toTask)) {
-        addError({
-          message: `Step ${index + 1}: Cannot move villagers from ${fromTask} to ${
-            toTask
-          }. The source and destination tasks are the same.`,
-          stepIndex: index,
-          severity: "error",
-        });
+        addProblem(
+          index,
+          `Cannot move villagers from ${fromTask} to ${toTask}. The source and destination tasks are the same.`
+        );
         continue; // Skip the second check if this fails
       }
 
       // Check 2: Must have enough villagers on the source task
-      // Calculate villager distribution up to this step
-      const villagerDistribution = calculateResourceDistribution(
-        pathSteps,
-        pathIndex - 1
-      );
       const fromResource = taskToResource(fromTask);
-      const availableVillagers = villagerDistribution[fromResource] || 0;
+      const previousSteps = pathSteps.slice(0, pathIndex);
+      const villagers = calculateResourceDistribution(previousSteps)[fromResource];
+      if (villagers < moveCount) {
+        addProblem(index, getMissingVillagersProblem(moveCount, fromTask, villagers));
+        continue;
+      }
 
-      if (availableVillagers < moveCount) {
-        addError({
-          message: `Step ${index + 1}: Cannot move ${moveCount} villager${
-            moveCount > 1 ? "s" : ""
-          } from ${fromTask}. Only ${availableVillagers} villager${
-            availableVillagers !== 1 ? "s" : ""
-          } available on this task.`,
-          stepIndex: index,
-          severity: "error",
-        });
+      // Optional steps may be skipped, so required steps can't rely on them
+      if (step.optional) continue;
+
+      const requiredSteps = previousSteps.filter(({ optional }) => !optional);
+      const requiredVillagers =
+        calculateResourceDistribution(requiredSteps)[fromResource];
+      if (requiredVillagers < moveCount) {
+        const problem = getMissingVillagersProblem(
+          moveCount,
+          fromTask,
+          requiredVillagers
+        );
+        addProblem(index, `If optional steps are skipped: ${problem}`);
       }
     }
   }
 
-  // Add more validation rules here as needed
-  // Example: Check for invalid resource counts, missing required fields, etc.
-
-  return {
-    isValid: errors.filter((e) => e.severity === "error").length === 0,
-    errors,
-  };
+  return [...problems.values()];
 }
 
-/**
- * Helper function to calculate villager distribution up to a specific step
- * This tracks how many villagers are on each task
- */
-function calculateResourceDistribution(
-  steps: BuildOrderStep[],
-  upToStepIndex: number
-): Resources {
+function getMissingVillagersProblem(
+  moveCount: number,
+  fromTask: string,
+  villagers: number
+): string {
+  return `Cannot move ${moveCount} ${pluralize("villager", moveCount)} from ${fromTask}. Only ${villagers} ${pluralize("villager", villagers)} available on this task.`;
+}
+
+/** How many villagers are on each resource after the steps. */
+function calculateResourceDistribution(steps: BuildOrderStep[]): Resources {
   const distribution = createEmptyResourceSnapshot();
 
-  for (let i = 0; i <= upToStepIndex && i < steps.length; i++) {
-    const step = steps[i];
-
+  for (const step of steps) {
     if (step.type === "newVillagers") {
       const targetResource = taskToResource(step.task);
       const count = Math.max(0, Number(step.count) || 0);
@@ -330,7 +237,7 @@ function calculateResourceDistribution(
       const toResource = taskToResource(step.to);
       const count = Math.max(0, Number(step.count) || 0);
 
-      distribution[fromResource] = (distribution[fromResource] || 0) - count;
+      distribution[fromResource] = Math.max(0, distribution[fromResource] - count);
       distribution[toResource] = (distribution[toResource] || 0) + count;
     } else if (step.type === "collectGold") {
       const metadata = getCollectGoldTaskMetadata(step.task);
@@ -343,7 +250,7 @@ function calculateResourceDistribution(
       } else if (metadata.subType === "moveVillagers") {
         const fromResource = taskToResource(metadata.from);
         const toResource = taskToResource(metadata.to);
-        distribution[fromResource] = (distribution[fromResource] || 0) - count;
+        distribution[fromResource] = Math.max(0, distribution[fromResource] - count);
         distribution[toResource] = (distribution[toResource] || 0) + count;
       }
     }
@@ -357,13 +264,10 @@ function calculateResourceDistribution(
  * Used by the converter to prevent conversion of invalid builds
  */
 export function validateAndThrow(steps: BuildOrderStep[]): void {
-  const result = validateBuildOrder(steps);
+  const problems = validateBuildOrder(steps);
+  if (problems.length === 0) return;
 
-  const errorMessages = result.errors
-    .filter((e) => e.severity === "error")
-    .map((e) => e.message);
-
-  if (errorMessages.length > 0) {
-    throw new Error(`Build validation failed:\n${errorMessages.join("\n")}`);
-  }
+  throw new Error(
+    `Build validation failed:\n${problems.map(formatStepProblem).join("\n")}`
+  );
 }

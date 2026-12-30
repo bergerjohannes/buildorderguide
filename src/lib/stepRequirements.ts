@@ -1,5 +1,7 @@
 import {
+  formatStepProblem,
   IndexedBuildStep,
+  StepProblem,
   splitIntoAlternativePaths,
   validateBuildOrder,
 } from "@/lib/buildValidation";
@@ -40,11 +42,6 @@ const DROP_OFF_BUILDINGS: Record<string, string[]> = {
 
 const MAX_LISTED_CIVS = 6;
 
-export interface StepProblem {
-  stepIndex: number;
-  problem: string;
-}
-
 /** Something a step adds or needs. Custom steps are only text and have none. */
 interface StepItem {
   type:
@@ -72,16 +69,24 @@ export function getPublishErrors(
 ): string[] {
   if (steps.length === 0) return ["Add at least one step."];
 
+  return getStepProblems(steps, civilization).map(formatStepProblem);
+}
+
+/** Everything that is wrong with the steps, in the order of the steps. */
+export function getStepProblems(
+  steps: BuildOrderStep[],
+  civilization: string | undefined
+): StepProblem[] {
+  const incompleteSteps = steps.flatMap((step, stepIndex) => {
+    const problem = getIncompleteStepProblem(step);
+    return problem ? [{ stepIndex, problem }] : [];
+  });
+
   return [
-    ...validateBuildOrder(steps).errors.map(({ message }) => message),
-    ...steps.flatMap((step, index) => {
-      const error = getIncompleteStepError(step);
-      return error ? [`Step ${index + 1}: ${error}`] : [];
-    }),
-    ...validateStepRequirements(steps, civilization).map(
-      ({ stepIndex, problem }) => `Step ${stepIndex + 1}: ${problem}`
-    ),
-  ];
+    ...validateBuildOrder(steps),
+    ...incompleteSteps,
+    ...validateStepRequirements(steps, civilization),
+  ].sort((first, second) => first.stepIndex - second.stepIndex);
 }
 
 /** All later steps depend on the age, and a decision only names a path. */
@@ -93,7 +98,7 @@ export function canBeOptional({ type }: BuildOrderStep): boolean {
  * Checks for each step that the civilization can do it at that point: it has the
  * unit, building or technology, the right age and everything that is needed first.
  */
-export function validateStepRequirements(
+function validateStepRequirements(
   steps: BuildOrderStep[],
   civilization: string | undefined
 ): StepProblem[] {
@@ -425,8 +430,8 @@ function hasTech(tech: string, progress: Progress): boolean {
   );
 }
 
-/** While editing, a step may still be incomplete. */
-function getIncompleteStepError(step: BuildOrderStep): string | undefined {
+/** The author still has to select something. */
+function getIncompleteStepProblem(step: BuildOrderStep): string | undefined {
   switch (step.type) {
     case "research":
       return step.tech?.length && step.tech.every(Boolean)

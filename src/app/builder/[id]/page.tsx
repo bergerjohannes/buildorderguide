@@ -53,7 +53,7 @@ import {
 import {
   canBeOptional,
   getPublishErrors,
-  validateStepRequirements,
+  getStepProblems,
 } from "@/lib/stepRequirements";
 
 type StepType = BuildOrderStep["type"];
@@ -2176,7 +2176,7 @@ function useGroupedStepElements(
     if (!steps) return [];
 
     const totalSteps = steps.length;
-    const stepProblems = validateStepRequirements(steps, civilization);
+    const stepProblems = getStepProblems(steps, civilization);
     const getProblems = (index: number) =>
       stepProblems
         .filter(({ stepIndex }) => stepIndex === index)
