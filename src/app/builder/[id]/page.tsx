@@ -434,7 +434,7 @@ function StepActionLabel({ text }: { text: string }) {
 }
 
 const sentenceInputClass =
-  "py-1 text-xs bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
+  "px-2 py-1 text-xs bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
 
 function StepToken({
   label,
@@ -1857,7 +1857,7 @@ const StepEditor = React.memo(function StepEditor({
               type="text"
               value={step.text || ""}
               onChange={(e) => updateStep({ ...step, text: e.target.value })}
-              className={`${sentenceInputClass} flex-1 w-full min-w-[24rem] max-w-2xl`}
+              className={`${sentenceInputClass} flex-1 w-full min-w-[min(100%,24rem)] max-w-2xl`}
             />
           </SentenceContainer>
         );
@@ -1979,7 +1979,7 @@ const StepEditor = React.memo(function StepEditor({
                 decisionCaretPositionRef.current =
                   selectionStart ?? value.length;
               }}
-              className={`${sentenceInputClass} flex-1 w-full min-w-[24rem] max-w-2xl`}
+              className={`${sentenceInputClass} flex-1 w-full min-w-[min(100%,24rem)] max-w-2xl`}
             />
           </SentenceContainer>
         );
@@ -2066,63 +2066,53 @@ const StepEditor = React.memo(function StepEditor({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      <span className="w-10 shrink-0 text-right text-xs font-semibold uppercase tracking-wide text-foreground/40">
+      <button
+        className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-default text-foreground/50 transition-colors enabled:hover:bg-muted enabled:hover:text-foreground dark:enabled:hover:bg-interactive-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground disabled:text-foreground/20 disabled:cursor-not-allowed cursor-grab active:cursor-grabbing"
+        type="button"
+        aria-label="Drag to reorder step"
+        title="Drag to reorder"
+        draggable={!isDragDisabled}
+        onDragStart={handleDragStart}
+        onDragEnd={onDragEnd}
+        disabled={isDragDisabled}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className="h-4 w-4 fill-current"
+        >
+          <circle cx="7" cy="4" r="1.5" />
+          <circle cx="13" cy="4" r="1.5" />
+          <circle cx="7" cy="10" r="1.5" />
+          <circle cx="13" cy="10" r="1.5" />
+          <circle cx="7" cy="16" r="1.5" />
+          <circle cx="13" cy="16" r="1.5" />
+        </svg>
+      </button>
+      <span className="w-7 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground/40">
         #{index + 1}
       </span>
-      <div className="bg-muted rounded-default p-3 flex flex-col justify-center gap-2 flex-1 min-h-16">
-        <div className="flex items-center gap-0">{renderSentence()}</div>
-        {problems.map((problem) => (
-          <p key={problem} className="text-pretty text-sm text-cancel">
-            {problem}
-          </p>
-        ))}
-      </div>
-      <label className="flex items-center gap-1 cursor-pointer text-sm text-foreground hover:text-primary transition-colors whitespace-nowrap">
-        <input
-          type="checkbox"
-          checked={step.optional || false}
-          onChange={(e) => {
-            onUpdate(index, {
-              ...step,
-              optional: e.target.checked || undefined,
-            });
-          }}
-          className="cursor-pointer"
-        />
-        <span>Optional</span>
-      </label>
-      <div className="flex flex-col gap-0">
-        <button
-          className="inline-flex h-10 w-8 items-center justify-center rounded-default dark:bg-muted dark:enabled:hover:bg-interactive-hover text-foreground/70 transition-colors hover:text-primary disabled:text-foreground/40 disabled:cursor-not-allowed cursor-grab active:cursor-grabbing"
-          type="button"
-          aria-label="Drag to reorder step"
-          title="Drag to reorder"
-          draggable={!isDragDisabled}
-          onDragStart={handleDragStart}
-          onDragEnd={onDragEnd}
-          disabled={isDragDisabled}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="h-4 w-4 fill-current"
-          >
-            <circle cx="6" cy="4" r="1.5" />
-            <circle cx="14" cy="4" r="1.5" />
-            <circle cx="6" cy="10" r="1.5" />
-            <circle cx="14" cy="10" r="1.5" />
-            <circle cx="6" cy="16" r="1.5" />
-            <circle cx="14" cy="16" r="1.5" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="text-sm text-cancel hover:text-cancel/80 transition-colors cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
-          onClick={() => onDelete(index)}
-          aria-label="Delete step"
-        >
-          ✕
-        </button>
+      <div className="bg-muted rounded-default p-3 flex items-center gap-3 flex-1 min-w-0 min-h-16">
+        <div className="flex flex-1 min-w-0 flex-col justify-center gap-2">
+          {renderSentence()}
+          {problems.map((problem) => (
+            <p key={problem} className="text-pretty text-sm text-cancel">
+              {problem}
+            </p>
+          ))}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {/* A decision only names a path, so it can't be optional */}
+          {step.type !== "decision" && (
+            <OptionalToggle
+              isOptional={step.optional ?? false}
+              onChange={(isOptional) =>
+                updateStep({ ...step, optional: isOptional || undefined })
+              }
+            />
+          )}
+          <DeleteStepButton onClick={() => onDelete(index)} />
+        </div>
       </div>
     </div>
   );
@@ -2202,7 +2192,7 @@ function useGroupedStepElements(
         groupedElements.push(
           <div
             key={`decision-group-${i}`}
-            className="rounded-default bg-primary/10 py-2 space-y-4"
+            className="rounded-default bg-primary/10 py-2 pr-2 space-y-4"
           >
             <StepEditor
               step={step}
@@ -2423,5 +2413,54 @@ function StepWord({ children }: { children: React.ReactNode }) {
     <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
       {children}
     </span>
+  );
+}
+
+function OptionalToggle({
+  isOptional,
+  onChange,
+}: {
+  isOptional: boolean;
+  onChange: (isOptional: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isOptional}
+      title={isOptional ? "Make step required" : "Make step optional"}
+      onClick={() => onChange(!isOptional)}
+      className={`h-8 rounded-default px-2.5 text-xs font-medium text-pretty transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground ${
+        isOptional
+          ? "bg-primary/5 text-primary ring-1 ring-inset ring-primary/30 hover:ring-primary/60"
+          : "text-foreground/60 hover:bg-foreground/10 hover:text-foreground"
+      }`}
+    >
+      Optional
+    </button>
+  );
+}
+
+function DeleteStepButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Delete step"
+      title="Delete step"
+      onClick={onClick}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-default text-foreground/60 transition-colors hover:bg-cancel/15 hover:text-cancel focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+      </svg>
+    </button>
   );
 }
