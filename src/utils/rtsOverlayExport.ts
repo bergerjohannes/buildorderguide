@@ -1,6 +1,7 @@
 import { Build } from "@/types/build";
 import { Building, BuildOrderStep } from "@/types/buildFormat";
 import { getAgeLabel, getBuildingLabel, getTechnologyLabel, getUnitLabel } from "@/lib/gameConstants";
+import { CIV_GROUPS } from "@/lib/gameRules";
 import { pluralize } from "@/lib/pluralization";
 import { convertTaskToReadableText } from "@/lib/stepParser";
 import { recalculateStepResources } from "@/lib/stepResources";
@@ -672,11 +673,8 @@ export const exportForRTSOverlay = async (build: Build): Promise<void> => {
     if (jsonObj['civilization'] === 'Generic') {
         jsonObj['civilization'] = 'Any';
     }
-    else if (jsonObj['civilization'] === 'Meso') {
-        jsonObj['civilization'] = ['Aztecs', 'Maya'];
-    }
-    else if (jsonObj['civilization'] === 'South American') {
-        jsonObj['civilization'] = ['Mapuche', 'Muisca', 'Tupi', 'Inca'];
+    else if (build.civilization in CIV_GROUPS) {
+        jsonObj['civilization'] = CIV_GROUPS[build.civilization];
     }
 
     // obtain the BO steps

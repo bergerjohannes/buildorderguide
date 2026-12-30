@@ -1,6 +1,12 @@
 export type CollectGoldTaskMetadata =
   | { subType: "newVillagers"; count: number }
-  | { subType: "moveVillagers"; count: number; from: string; to: string };
+  | {
+      subType: "moveVillagers";
+      count: number;
+      from: string;
+      to: string;
+      requiredBuilding: string;
+    };
 
 export const COLLECT_GOLD_VARIANTS = [
   "collect10GoldWithNewVillager",
@@ -23,16 +29,13 @@ export const COLLECT_GOLD_TASK_METADATA: Record<
     count: 1,
     from: "build",
     to: "gold",
+    requiredBuilding: "barracks",
   },
 };
 
 export function getCollectGoldTaskMetadata(
   task?: string
 ): CollectGoldTaskMetadata | undefined {
-  if (!task) return undefined;
-  const trimmed = task.trim();
-  return (COLLECT_GOLD_TASK_METADATA as Record<
-    string,
-    CollectGoldTaskMetadata | undefined
-  >)[trimmed];
+  const variant = COLLECT_GOLD_VARIANTS.find((name) => name === task?.trim());
+  return variant && COLLECT_GOLD_TASK_METADATA[variant];
 }
