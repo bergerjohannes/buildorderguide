@@ -17,6 +17,10 @@ type ComboboxState =
       shouldScrollToActive: boolean;
     };
 
+// Leaves room for the navigation and the input on low screens. Otherwise
+// scrolling to an option pushes the input behind the navigation.
+const MENU_HEIGHT_CLASS = "max-h-[clamp(6rem,calc(100dvh-11rem),16rem)]";
+
 interface ComboboxProps<Option extends SearchableOption> {
   value: string | undefined;
   options: Option[];
@@ -232,7 +236,7 @@ export default function Combobox<Option extends SearchableOption>({
           tabIndex={-1}
           // Keeps the focus in the input while clicking or scrolling the list
           onMouseDown={(event) => event.preventDefault()}
-          className={`absolute top-full left-0 bg-background dark:bg-muted rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted dark:border-foreground/15 ${menuClassName}`}
+          className={`absolute top-full left-0 bg-background dark:bg-muted rounded-default shadow-hover z-50 ${MENU_HEIGHT_CLASS} overflow-y-auto border border-muted dark:border-foreground/15 ${menuClassName}`}
         >
           <div id={listID} role="listbox" aria-label={ariaLabel}>
             {visibleOptions.map((option, index) => (
