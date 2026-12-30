@@ -9,6 +9,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import EmptyState from "@/components/EmptyState";
 import Header from "@/components/Header";
 import ImageSelector from "@/components/ImageSelector";
+import StepSelect, { SelectOption } from "@/components/StepSelect";
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import ErrorModal from "@/components/ErrorModal";
 import BuildView from "@/components/BuildView";
@@ -1835,7 +1836,7 @@ const StepEditor = React.memo(function StepEditor({
                           )
                         )
                       }
-                      className="w-32 pr-6"
+                      className="w-32"
                     />
                     {techs.length > 1 && (
                       <RemoveButton
@@ -1994,7 +1995,7 @@ const StepEditor = React.memo(function StepEditor({
                         count: count === "∞" ? count : Number(count) || 1,
                       })
                     }
-                    className="w-10"
+                    className="w-12"
                   />
                 )}
                 <StepSelect
@@ -2347,58 +2348,15 @@ function useGroupedStepElements(
   ]);
 }
 
-interface SelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
-
 function toSelectOptions(values: readonly string[]): SelectOption[] {
   return values.map((value) => ({ value, label: value }));
-}
-
-// Older builds contain values that can't be picked anymore. These are listed as
-// well, so they stay visible and only change when the author picks another one.
-function StepSelect({
-  value,
-  options,
-  currentLabel = value,
-  onChange,
-  className,
-}: {
-  value: string;
-  options: SelectOption[];
-  currentLabel?: string;
-  onChange: (value: string) => void;
-  className: string;
-}) {
-  const isListed = options.some((option) => option.value === value);
-
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`${sentenceInputClass} ${className}`}
-    >
-      {!isListed && <option value={value}>{currentLabel}</option>}
-      {options.map((option) => (
-        <option
-          key={option.value}
-          value={option.value}
-          disabled={option.disabled}
-        >
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
 }
 
 function CountSelect({
   count,
   options = COUNT_OPTIONS,
   onChange,
-  className = "w-8",
+  className = "w-12",
 }: {
   count: number | undefined;
   options?: readonly string[];
@@ -2480,7 +2438,7 @@ function BuildingToken({
             }))}
             currentLabel={getLabel(building.type)}
             onChange={(type) => updateBuilding({ type })}
-            className="w-32 pr-6"
+            className="w-32"
           />
           {isRemovable && (
             <RemoveButton
