@@ -118,7 +118,8 @@ export default function MobileMenu() {
             className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
           >
             <nav aria-label="Main">
-              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">
+              {/* Two columns, four from sm, and fewer when enlarged text needs the room. */}
+              <ul className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,max(8.5rem,34%)),1fr))] sm:grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))]">
                 {MENU_ITEMS.map((item) => (
                   <li key={item.href}>
                     <MenuTile item={item} pathname={pathname} onClick={closeMenu} />
