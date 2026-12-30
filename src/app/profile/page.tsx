@@ -4,6 +4,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import Navigation from "@/components/Navigation";
 import Header from "@/components/Header";
 import Button from "@/components/Button";
+import ChangeEmail from "@/components/ChangeEmail";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -50,14 +51,7 @@ export default function ProfilePage() {
               Account information
             </h2>
             <div className="space-y-3 sm:space-y-4 mb-6 sm:mb-8">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2">
-                <span className="font-medium text-foreground text-sm sm:text-base">
-                  Email
-                </span>
-                <span className="text-foreground text-sm sm:text-base text-pretty mt-1 sm:mt-0">
-                  {currentUser?.email || "Not available"}
-                </span>
-              </div>
+              <ChangeEmail />
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2">
                 <span className="font-medium text-foreground text-sm sm:text-base">
                   Account created

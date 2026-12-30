@@ -6,41 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/Button";
 import Header from "@/components/Header";
 import { useAuth } from "@/contexts/AuthContext";
+import { getAuthErrorMessage } from "@/lib/authErrors";
 import { runAuthDiagnostics } from "@/lib/authUtils";
-
-// Helper function to convert Firebase error codes to user-friendly messages
-function getAuthErrorMessage(errorCode: string): string {
-  switch (errorCode) {
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/user-disabled':
-      return 'This account has been disabled.';
-    case 'auth/user-not-found':
-      return 'No account found with this email address.';
-    case 'auth/wrong-password':
-      return 'Incorrect password. Please try again.';
-    case 'auth/invalid-credential':
-      return 'Invalid email or password. Please check your credentials.';
-    case 'auth/email-already-in-use':
-      return 'An account with this email address already exists.';
-    case 'auth/weak-password':
-      return 'Password should be at least 6 characters.';
-    case 'auth/too-many-requests':
-      return 'Too many failed attempts. Please try again later.';
-    case 'auth/network-request-failed':
-      return 'Network error. Please check your internet connection.';
-    case 'auth/popup-closed-by-user':
-      return 'Sign-in was cancelled.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not authorized for authentication.';
-    case 'auth/invalid-api-key':
-      return 'Authentication service configuration error.';
-    case 'auth/missing-email':
-      return 'Please enter your email address.';
-    default:
-      return 'An unexpected error occurred. Please try again.';
-  }
-}
 
 // Only allow redirects to our own pages. Parsing the URL also catches values like
 // "//evil.com" that look like a path but lead to another site.
@@ -203,22 +170,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
     } catch (error: unknown) {
       const action = isLogin ? 'Login' : isReset ? 'Password reset' : 'Registration';
       console.error(`${action} error:`, error);
-      
-      let errorMessage = 'An unexpected error occurred. Please try again.';
-      
-      // Extract Firebase error code if available
-      if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
-        console.log('Firebase error code:', error.code);
-        errorMessage = getAuthErrorMessage(error.code);
-      } else if (error instanceof Error) {
-        // Fallback to error message
-        errorMessage = error.message;
-      }
 
       setState((prevState) => ({
         ...prevState,
         type: "error",
-        error: errorMessage,
+        error: getAuthErrorMessage(error),
       }));
     }
   }
