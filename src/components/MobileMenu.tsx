@@ -59,10 +59,13 @@ export default function MobileMenu() {
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const accountHref = currentUser ? "/profile" : "/login";
 
   function openMenu() {
     dialogRef.current?.showModal();
     closeButtonRef.current?.focus();
+    contentRef.current?.scrollTo(0, 0);
   }
 
   function closeMenu() {
@@ -99,7 +102,7 @@ export default function MobileMenu() {
         className="mobile-menu md:hidden w-full max-w-none max-h-none rounded-b-2xl bg-background text-foreground [clip-path:inset(0_0_calc(100%-4rem)_0)] open:[clip-path:inset(0)] starting:open:[clip-path:inset(0_0_calc(100%-4rem)_0)] transition-[clip-path,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/60"
       >
         <div className="flex max-h-dvh flex-col">
-          <div className="flex h-16 shrink-0 items-center justify-between px-4">
+          <div className="flex min-h-16 shrink-0 items-center justify-between px-4">
             <SiteLogo onClick={closeMenu} />
             <IconButton
               ref={closeButtonRef}
@@ -109,9 +112,12 @@ export default function MobileMenu() {
             />
           </div>
 
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+          <div
+            ref={contentRef}
+            className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
+          >
             <nav aria-label="Main">
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">
                 {MENU_ITEMS.map((item) => (
                   <li key={item.href}>
                     <MenuTile item={item} pathname={pathname} onClick={closeMenu} />
@@ -121,14 +127,10 @@ export default function MobileMenu() {
             </nav>
 
             <Link
-              href={currentUser ? "/profile" : "/login"}
+              href={accountHref}
               onClick={closeMenu}
               prefetch={false}
-              aria-current={
-                pathname === "/profile" || pathname === "/login"
-                  ? "page"
-                  : undefined
-              }
+              aria-current={pathname === accountHref ? "page" : undefined}
               className={`mt-3 flex min-h-12 items-center justify-center rounded-xl bg-foreground px-4 py-2 font-medium text-background text-pretty transition-opacity active:opacity-80 ${FOCUS_CLASSES}`}
             >
               {currentUser ? "Profile" : "Login"}

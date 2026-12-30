@@ -13,7 +13,7 @@ export default function Navigation() {
   return (
     <nav className="bg-background shadow-default sticky top-0 z-50">
       <div className="px-4">
-        <div className="flex justify-between h-16">
+        <div className="flex justify-between min-h-16">
           {/* Left side - Logo */}
           <div className="flex items-center">
             <SiteLogo />
