@@ -2,9 +2,9 @@
 
 import React from "react";
 import Link from "next/link";
-import Image from "next/image";
 import Button from "@/components/Button";
 import MobileMenu from "@/components/MobileMenu";
+import SiteLogo from "@/components/SiteLogo";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Navigation() {
@@ -16,20 +16,7 @@ export default function Navigation() {
         <div className="flex justify-between h-16">
           {/* Left side - Logo */}
           <div className="flex items-center">
-            <Link
-              href="/"
-              className="flex items-center space-x-2 text-xl font-bold text-foreground"
-              prefetch={false}
-            >
-              <Image
-                src="/images/Other/Logo.png"
-                alt="Build Order Guide Logo"
-                width={32}
-                height={32}
-                className="flex-shrink-0"
-              />
-              <span>BUILD ORDER GUIDE</span>
-            </Link>
+            <SiteLogo />
           </div>
 
           {/* Desktop Menu - Right side */}

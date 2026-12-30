@@ -2,14 +2,17 @@
 
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
+import SiteLogo from "@/components/SiteLogo";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface MenuItem {
   href: string;
   label: string;
   description: string;
-  iconPath: string;
+  image: string;
+  colorClasses: string;
   isActive: (pathname: string) => boolean;
 }
 
@@ -18,33 +21,36 @@ const MENU_ITEMS: MenuItem[] = [
     href: "/",
     label: "Builds",
     description: "Browse all build orders",
-    iconPath: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    image: "/images/Res/Aoe2de_villagers.png",
+    colorClasses: "from-sky-500/30 to-sky-500/10",
     isActive: (pathname) => pathname === "/" || pathname.startsWith("/builds/"),
   },
   {
     href: "/builder",
     label: "Builder",
     description: "Create builds on desktop",
-    iconPath: "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
+    image: "/images/Res/Aoe2de_builder.png",
+    colorClasses: "from-amber-500/30 to-amber-500/10",
     isActive: (pathname) => pathname.startsWith("/builder"),
   },
   {
     href: "/uptime",
     label: "Uptime",
-    description: "Calculate your age-up times",
-    iconPath: "M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+    description: "Calculate your uptime",
+    image: "/images/Ages/castle_age_de.png",
+    colorClasses: "from-rose-500/30 to-rose-500/10",
     isActive: (pathname) => pathname === "/uptime",
   },
   {
     href: "/about",
     label: "About",
-    description: "About this project",
-    iconPath: "M12 11v5M12 8h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+    description: "Learn about the project",
+    image: "/images/Res/Aoe2de_ship.png",
+    colorClasses: "from-emerald-500/30 to-emerald-500/10",
     isActive: (pathname) => pathname === "/about",
   },
 ];
 
-const PROFILE_ICON_PATH = "M16 8a4 4 0 11-8 0 4 4 0 018 0zM5 20a7 7 0 0114 0";
 const FOCUS_CLASSES =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
@@ -52,9 +58,11 @@ export default function MobileMenu() {
   const { currentUser } = useAuth();
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   function openMenu() {
     dialogRef.current?.showModal();
+    closeButtonRef.current?.focus();
   }
 
   function closeMenu() {
@@ -83,64 +91,48 @@ export default function MobileMenu() {
         aria-haspopup="dialog"
       />
 
+      {/* Repeats the page header in the same spot, so the panel seems to unroll from below it. */}
       <dialog
         ref={dialogRef}
         aria-label="Menu"
         onClick={handleDialogClick}
-        className="mobile-menu md:hidden ml-auto h-dvh max-h-none w-80 max-w-[85vw] bg-background text-foreground shadow-hover translate-x-full open:translate-x-0 starting:open:translate-x-full transition-[translate,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/50"
+        className="mobile-menu md:hidden w-full max-w-none max-h-none rounded-b-2xl bg-background text-foreground [clip-path:inset(0_0_calc(100%-4rem)_0)] open:[clip-path:inset(0)] starting:open:[clip-path:inset(0_0_calc(100%-4rem)_0)] transition-[clip-path,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/60"
       >
-        <div className="flex h-full flex-col">
-          <div className="flex h-16 shrink-0 items-center justify-between pl-6 pr-4">
-            <span className="text-lg font-bold text-pretty">Menu</span>
+        <div className="flex max-h-dvh flex-col">
+          <div className="flex h-16 shrink-0 items-center justify-between px-4">
+            <SiteLogo onClick={closeMenu} />
             <IconButton
+              ref={closeButtonRef}
               label="Close menu"
               iconPath="M6 18L18 6M6 6l12 12"
               onClick={closeMenu}
             />
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-            <nav aria-label="Main" className="px-3 py-2">
-              <ul className="space-y-1">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+            <nav aria-label="Main">
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {MENU_ITEMS.map((item) => (
                   <li key={item.href}>
-                    <MenuLink
-                      href={item.href}
-                      label={item.label}
-                      description={item.description}
-                      iconPath={item.iconPath}
-                      isActive={item.isActive(pathname)}
-                      isCurrentPage={pathname === item.href}
-                      onClick={closeMenu}
-                    />
+                    <MenuTile item={item} pathname={pathname} onClick={closeMenu} />
                   </li>
                 ))}
               </ul>
             </nav>
 
-            <div className="mt-auto border-t border-foreground/10 px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              {currentUser ? (
-                <MenuLink
-                  href="/profile"
-                  label="Profile"
-                  description={currentUser.email ?? "Manage your account"}
-                  iconPath={PROFILE_ICON_PATH}
-                  isActive={pathname === "/profile"}
-                  isCurrentPage={pathname === "/profile"}
-                  onClick={closeMenu}
-                />
-              ) : (
-                <Link
-                  href="/login"
-                  onClick={closeMenu}
-                  prefetch={false}
-                  aria-current={pathname === "/login" ? "page" : undefined}
-                  className={`flex min-h-12 items-center justify-center rounded-default bg-foreground font-medium text-background text-pretty transition-opacity active:opacity-80 ${FOCUS_CLASSES}`}
-                >
-                  Login
-                </Link>
-              )}
-            </div>
+            <Link
+              href={currentUser ? "/profile" : "/login"}
+              onClick={closeMenu}
+              prefetch={false}
+              aria-current={
+                pathname === "/profile" || pathname === "/login"
+                  ? "page"
+                  : undefined
+              }
+              className={`mt-3 flex min-h-12 items-center justify-center rounded-xl bg-foreground px-4 py-2 font-medium text-background text-pretty transition-opacity active:opacity-80 ${FOCUS_CLASSES}`}
+            >
+              {currentUser ? "Profile" : "Login"}
+            </Link>
           </div>
         </div>
       </dialog>
@@ -148,58 +140,45 @@ export default function MobileMenu() {
   );
 }
 
-interface MenuLinkProps {
-  href: string;
-  label: string;
-  description: string;
-  iconPath: string;
-  isActive: boolean;
-  isCurrentPage: boolean;
+interface MenuTileProps {
+  item: MenuItem;
+  pathname: string;
   onClick: () => void;
 }
 
-function MenuLink({
-  href,
-  label,
-  description,
-  iconPath,
-  isActive,
-  isCurrentPage,
-  onClick,
-}: MenuLinkProps) {
+function MenuTile({ item, pathname, onClick }: MenuTileProps) {
+  const isActive = item.isActive(pathname);
+
   function getAriaCurrent() {
-    if (isCurrentPage) return "page";
+    if (pathname === item.href) return "page";
     if (isActive) return "location";
     return undefined;
   }
 
   return (
     <Link
-      href={href}
+      href={item.href}
       onClick={onClick}
       prefetch={false}
       aria-current={getAriaCurrent()}
-      className={`flex min-h-14 items-center gap-4 rounded-default px-3 py-2 transition-colors hover:bg-muted ${FOCUS_CLASSES} ${isActive ? "bg-muted" : "active:bg-interactive-hover"}`}
+      className={`flex h-full flex-col rounded-xl bg-linear-to-br p-4 transition-transform active:scale-95 motion-reduce:transition-none ${item.colorClasses} ${FOCUS_CLASSES} ${isActive ? "ring-2 ring-inset ring-foreground" : ""}`}
     >
-      <span className={isActive ? "text-primary" : "text-foreground/70"}>
-        <Icon path={iconPath} />
-      </span>
-      <span className="min-w-0">
-        <span
-          className={`block font-medium text-pretty ${isActive ? "text-primary" : ""}`}
-        >
-          {label}
-        </span>
-        <span className="block wrap-anywhere text-pretty text-sm text-foreground/70">
-          {description}
-        </span>
+      <Image
+        src={item.image}
+        alt=""
+        width={56}
+        height={56}
+        className="mb-3 size-14 object-contain drop-shadow-md"
+      />
+      <span className="text-lg font-bold text-pretty">{item.label}</span>
+      <span className="wrap-anywhere text-pretty text-sm text-foreground/80">
+        {item.description}
       </span>
     </Link>
   );
 }
 
-interface IconButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends React.ComponentProps<"button"> {
   label: string;
   iconPath: string;
 }
@@ -209,27 +188,21 @@ function IconButton({ label, iconPath, ...props }: IconButtonProps) {
     <button
       type="button"
       aria-label={label}
-      className={`-mr-2 flex size-11 items-center justify-center rounded-default transition-colors hover:bg-muted active:bg-interactive-hover ${FOCUS_CLASSES}`}
+      className={`-mr-2 flex size-11 shrink-0 items-center justify-center rounded-default transition-colors hover:bg-muted active:bg-interactive-hover ${FOCUS_CLASSES}`}
       {...props}
     >
-      <Icon path={iconPath} />
+      <svg
+        className="size-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={iconPath} />
+      </svg>
     </button>
-  );
-}
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg
-      className="size-6 shrink-0"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={path} />
-    </svg>
   );
 }
