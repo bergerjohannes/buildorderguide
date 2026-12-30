@@ -1,144 +1,54 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import Image from "next/image";
 import Button from "@/components/Button";
+import MobileMenu from "@/components/MobileMenu";
+import SiteLogo from "@/components/SiteLogo";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Navigation() {
   const { currentUser } = useAuth();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
-  const toggleMobileMenu = () => {
-    setIsMobileMenuOpen(!isMobileMenuOpen);
-  };
-
-  const closeMobileMenu = () => {
-    setIsMobileMenuOpen(false);
-  };
 
   return (
-    <>
-      <nav className="bg-background shadow-default sticky top-0 z-50">
-        <div className="px-4">
-          <div className="flex justify-between h-16">
-            {/* Left side - Logo */}
-            <div className="flex items-center">
-              <Link
-                href="/"
-                className="flex items-center space-x-2 text-xl font-bold text-foreground"
-                prefetch={false}
-              >
-                <Image
-                  src="/images/Other/Logo.png"
-                  alt="Build Order Guide Logo"
-                  width={32}
-                  height={32}
-                  className="flex-shrink-0"
-                />
-                <span>BUILD ORDER GUIDE</span>
-              </Link>
-            </div>
-
-            {/* Desktop Menu - Right side */}
-            <div className="hidden md:flex items-center space-x-3">
-              <Link href="/" prefetch={false}>
-                <Button>Builds</Button>
-              </Link>
-              <Link href="/uptime" prefetch={false}>
-                <Button>Uptime</Button>
-              </Link>
-              <Link href="/builder" prefetch={false}>
-                <Button>Builder</Button>
-              </Link>
-              <Link href="/about" prefetch={false}>
-                <Button>About</Button>
-              </Link>
-
-              {/* Auth section */}
-              {currentUser ? (
-                <Link href="/profile" prefetch={false}>
-                  <Button>Profile</Button>
-                </Link>
-              ) : (
-                <Link href="/login" prefetch={false}>
-                  <Button>Login</Button>
-                </Link>
-              )}
-            </div>
-
-            {/* Mobile hamburger button */}
-            <div className="md:hidden flex items-center">
-              <Button onClick={toggleMobileMenu} aria-label="Toggle menu">
-                {isMobileMenuOpen ? (
-                  // X icon
-                  <svg
-                    className="h-6 w-6"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                ) : (
-                  // Hamburger icon
-                  <svg
-                    className="h-6 w-6"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 6h16M4 12h16M4 18h16"
-                    />
-                  </svg>
-                )}
-              </Button>
-            </div>
+    <nav className="bg-background shadow-default sticky top-0 z-50">
+      <div className="px-4">
+        <div className="flex justify-between min-h-16">
+          {/* Left side - Logo */}
+          <div className="flex items-center">
+            <SiteLogo />
           </div>
-        </div>
-      </nav>
 
-      {/* Mobile Menu Overlay - Outside of nav to prevent height changes */}
-      {isMobileMenuOpen && (
-        <div className="md:hidden fixed top-16 left-0 right-0 bottom-0 z-50 bg-background">
-          {/* Mobile menu items */}
-          <div className="flex flex-col items-center space-y-4 p-6">
-            <Link href="/" onClick={closeMobileMenu} prefetch={false}>
+          {/* Desktop Menu - Right side */}
+          <div className="hidden md:flex items-center space-x-3">
+            <Link href="/" prefetch={false}>
               <Button>Builds</Button>
             </Link>
-            <Link href="/builder" onClick={closeMobileMenu} prefetch={false}>
-              <Button>Builder</Button>
-            </Link>
-            <Link href="/uptime" onClick={closeMobileMenu} prefetch={false}>
+            <Link href="/uptime" prefetch={false}>
               <Button>Uptime</Button>
             </Link>
-            <Link href="/about" onClick={closeMobileMenu} prefetch={false}>
+            <Link href="/builder" prefetch={false}>
+              <Button>Builder</Button>
+            </Link>
+            <Link href="/about" prefetch={false}>
               <Button>About</Button>
             </Link>
 
             {/* Auth section */}
             {currentUser ? (
-              <Link href="/profile" onClick={closeMobileMenu} prefetch={false}>
+              <Link href="/profile" prefetch={false}>
                 <Button>Profile</Button>
               </Link>
             ) : (
-              <Link href="/login" onClick={closeMobileMenu} prefetch={false}>
+              <Link href="/login" prefetch={false}>
                 <Button>Login</Button>
               </Link>
             )}
           </div>
+
+          <MobileMenu />
         </div>
-      )}
-    </>
+      </div>
+    </nav>
   );
 }
