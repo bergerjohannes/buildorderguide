@@ -42,7 +42,7 @@ export function countBuildingsInStep(
 
   return (step.buildings ?? [])
     .filter((building) => building.type === buildingType)
-    .reduce((total, building) => total + (building.count || 1), 0);
+    .reduce((total, building) => total + (Number(building.count) || 1), 0);
 }
 
 /**

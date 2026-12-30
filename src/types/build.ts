@@ -23,6 +23,7 @@ export interface VillagerDistribution {
 export interface Checkpoint {
   villagers: VillagerDistribution;
   genericNotes: string[];
+  uptime?: number; // When the age is reached, in seconds
   type?:
     | "dark_age"
     | "feudal_age"
@@ -48,7 +49,6 @@ export interface Build {
   checkpoints?: Checkpoint[];
   build?: BuildOrderStep[];
   pop?: { [key: string]: number };
-  uptime?: { [key: string]: string };
   difficulty?: string | number;
   attributes?: string[];
   imageURL?: string;

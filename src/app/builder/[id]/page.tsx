@@ -9,6 +9,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import EmptyState from "@/components/EmptyState";
 import Header from "@/components/Header";
 import ImageSelector from "@/components/ImageSelector";
+import StepSelect, { SelectOption } from "@/components/StepSelect";
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import ErrorModal from "@/components/ErrorModal";
 import BuildView from "@/components/BuildView";
@@ -41,7 +42,19 @@ import { toTitleCaseLabel } from "@/lib/text";
 import { getBuildStatusLabel, normalizeBuildStatus } from "@/lib/buildStatus";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
 import { OFFICIAL_PUBLISHER_ID } from "@/lib/constants";
-import { validateBuildOrder } from "@/lib/buildValidation";
+import {
+  getBuildingRule,
+  getTechRule,
+  getUnitRule,
+  isAvailable,
+  isCurrentTech,
+  isFreeTech,
+} from "@/lib/gameRules";
+import {
+  canBeOptional,
+  getPublishErrors,
+  getStepProblems,
+} from "@/lib/stepRequirements";
 
 type StepType = BuildOrderStep["type"];
 
@@ -95,6 +108,7 @@ interface StepEditorProps {
   index: number;
   totalSteps: number;
   civilization: string | undefined;
+  problems: string[];
   onUpdate: (
     index: number,
     step: BuildOrderStep,
@@ -176,6 +190,7 @@ const UNIT_OPTIONS = [
     ({ value, label }) =>
       !label.toLowerCase().startsWith("elite") &&
       !EXCLUDED_UNIT_VALUES.has(value) &&
+      getUnitRule(value) && // King and Xolotl Warrior can't be trained
       value !== "warChariot"
   ),
   { value: "warChariot", label: "War Chariot" },
@@ -184,6 +199,7 @@ const UNIT_OPTIONS = [
 const MOVE_VILLAGER_ALLOWED_BUILDINGS = [
   "mill",
   "folwark",
+  "settlement",
   "lumberCamp",
   "miningCamp",
   "dock",
@@ -195,77 +211,11 @@ const SORTED_MOVE_VILLAGER_BUILDINGS = [...MOVE_VILLAGER_ALLOWED_BUILDINGS].sort
 );
 const ALL_BUILDING_TYPES = GAME_CONSTANTS.buildings.map(({ value }) => value);
 
-function isMoveVillagerBuildingAllowed(
-  building: string,
-  civilization: string | undefined
-): boolean {
-  // Poles use folwark instead of mill
-  if (civilization === "Poles" && building === "mill") return false;
-
-  // Armenians and Georgians use mule cart instead of lumber camp and mining camp
-  if ((civilization === "Armenians" || civilization === "Georgians") &&
-    (building === "lumberCamp" || building === "miningCamp")) return false;
-
-  // Only Armenians and Georgians can build mule cart
-  if (civilization !== "Armenians" && civilization !== "Georgians" && building === "muleCart") return false;
-
-  // Only Poles can build folwark
-  if (civilization !== "Poles" && building === "folwark") return false;
-
-  return true;
-}
-
-function getFilteredBuildingsForCivilization(
-  civilization: string | undefined
-): readonly string[] {
-  const buildings = [...MOVE_VILLAGER_ALLOWED_BUILDINGS];
-  return buildings.filter((b) => isMoveVillagerBuildingAllowed(b, civilization));
-}
-
 function isBuildingAllowed(
   building: string,
   civilization: string | undefined
 ): boolean {
-  // Poles use folwark instead of mill
-  if (civilization === "Poles" && building === "mill") return false;
-
-  // Armenians and Georgians use mule cart instead of lumber camp and mining camp
-  if ((civilization === "Armenians" || civilization === "Georgians") &&
-    (building === "lumberCamp" || building === "miningCamp")) return false;
-
-  // Only Armenians and Georgians can build mule cart
-  if (civilization !== "Armenians" && civilization !== "Georgians" && building === "muleCart") return false;
-
-  // Only Poles can build folwark
-  if (civilization !== "Poles" && building === "folwark") return false;
-
-  // Only Hindustanis and Persians can build caravanserai
-  if (civilization !== "Hindustanis" && civilization !== "Persians" && building === "caravanserai") return false;
-
-  // Sicilians cannot build watch tower, guard tower, or keep
-  if (civilization === "Sicilians" &&
-    (building === "watchTower" || building === "guardTower" || building === "keep")) return false;
-
-  // Only Sicilians can build donjon
-  if (civilization !== "Sicilians" && building === "donjon") return false;
-
-  // Only Portuguese can build feitoria
-  if (civilization !== "Portuguese" && building === "feitoria") return false;
-
-  // Only Bulgarians can build krepost
-  if (civilization !== "Bulgarians" && building === "krepost") return false;
-
-  // Armenians and Georgians can build fortified church (not monastery)
-  if ((civilization === "Armenians" || civilization === "Georgians") && building === "monastery") return false;
-  if (civilization !== "Armenians" && civilization !== "Georgians" && building === "fortifiedChurch") return false;
-
-  // Only Malay can build harbor
-  if (civilization !== "Malay" && building === "harbor") return false;
-
-  // Only Khitans can build pasture
-  if (civilization !== "Khitans" && building === "pasture") return false;
-
-  return true;
+  return isAvailable(getBuildingRule(building), civilization);
 }
 
 const COUNT_OPTIONS = Array.from({ length: 10 }, (_, index) =>
@@ -307,9 +257,14 @@ const RESEARCHABLE_TECHNOLOGIES = GAME_CONSTANTS.technologies
 const getDefaultBuildingType = () =>
   GAME_CONSTANTS.buildings[0]?.value || "house";
 
-function getUnusedBuildingType(buildings: Building[]): string | undefined {
+function getUnusedBuildingType(
+  buildings: Building[],
+  civilization: string | undefined
+): string | undefined {
   return ALL_BUILDING_TYPES.find(
-    (type) => !buildings.some((building) => building.type === type)
+    (type) =>
+      isBuildingAllowed(type, civilization) &&
+      !buildings.some((building) => building.type === type)
   );
 }
 
@@ -485,7 +440,7 @@ function StepActionLabel({ text }: { text: string }) {
 }
 
 const sentenceInputClass =
-  "py-1 text-xs bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
+  "px-2 py-1 text-xs bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground";
 
 function StepToken({
   label,
@@ -829,52 +784,7 @@ export default function BuilderEditorPage() {
       errors.push("Image is required to publish.");
     }
 
-    if (!build.build) {
-      return errors;
-    }
-
-    // First, run the comprehensive validation that includes duplicate tech checks
-    const validationResult = validateBuildOrder(build.build, civ);
-    if (!validationResult.isValid) {
-      const validationErrorMessages = validationResult.errors
-        .filter((e) => e.severity === "error")
-        .map((e) => e.message);
-      errors.push(...validationErrorMessages);
-    }
-
-    // Then check for building-specific errors
-    build.build.forEach((step, index) => {
-      const stepNum = index + 1;
-
-      if (step.type === "newVillagers") {
-        const typedStep = step as Extract<BuildOrderStep, { type: "newVillagers" }>;
-        if (typedStep.buildings) {
-          typedStep.buildings.forEach((b) => {
-            if (!isBuildingAllowed(b.type, civ)) {
-              errors.push(
-                `Step ${stepNum}: Building '${getBuildingLabel(
-                  b.type
-                )}' is not allowed for ${civ}.`
-              );
-            }
-          });
-        }
-      } else if (step.type === "moveVillagers") {
-        const typedStep = step as Extract<BuildOrderStep, { type: "moveVillagers" }>;
-        if (typedStep.buildings) {
-          typedStep.buildings.forEach((b) => {
-            if (!isMoveVillagerBuildingAllowed(b.type, civ)) {
-              errors.push(
-                `Step ${stepNum}: Building '${getBuildingLabel(
-                  b.type
-                )}' is not allowed for ${civ}.`
-              );
-            }
-          });
-        }
-      }
-    });
-
+    errors.push(...getPublishErrors(build.build ?? [], civ));
     return errors;
   }, []);
 
@@ -1520,6 +1430,7 @@ const StepEditor = React.memo(function StepEditor({
   index,
   totalSteps,
   civilization,
+  problems,
   onUpdate,
   onDelete,
   onReorder,
@@ -1562,7 +1473,7 @@ const StepEditor = React.memo(function StepEditor({
         const buildings = step.buildings || [];
         const task = normalizeVillagerTaskValue(step.task);
         const villagerCount = Number(step.count) || 1;
-        const unusedBuildingType = getUnusedBuildingType(buildings);
+        const unusedBuildingType = getUnusedBuildingType(buildings, civilization);
 
         const updateBuildings = (nextBuildings: Building[]) =>
           updateStep({ ...step, buildings: nextBuildings });
@@ -1587,13 +1498,15 @@ const StepEditor = React.memo(function StepEditor({
 
         const countSelect = (
           <CountSelect
+            label="Villager count"
             count={step.count}
             onChange={(count) => updateStep({ ...step, count })}
           />
         );
+        // The key keeps the select focused when the sentence around it changes
         const taskToken = (
-          <StepToken>
-            <TaskSelect task={step.task} onChange={handleTaskChange} />
+          <StepToken key="task">
+            <TaskSelect label="Task" task={step.task} onChange={handleTaskChange} />
           </StepToken>
         );
         const buildingTokens = buildings.map((building, buildingIndex) => (
@@ -1709,6 +1622,7 @@ const StepEditor = React.memo(function StepEditor({
           <SentenceContainer>
             <StepToken>
               <CountSelect
+                label="Villager count"
                 count={step.count}
                 onChange={(count) => updateStep({ ...step, count })}
               />
@@ -1716,6 +1630,7 @@ const StepEditor = React.memo(function StepEditor({
             <ConnectorToken>from</ConnectorToken>
             <StepToken>
               <TaskSelect
+                label="Move from"
                 task={step.from}
                 onChange={(from) => updateStep({ ...step, from })}
               />
@@ -1723,6 +1638,7 @@ const StepEditor = React.memo(function StepEditor({
             <ConnectorToken>→</ConnectorToken>
             <StepToken>
               <TaskSelect
+                label="Move to"
                 task={step.to}
                 onChange={(to) => updateStep({ ...step, to })}
               />
@@ -1741,7 +1657,7 @@ const StepEditor = React.memo(function StepEditor({
                   buildingIndex={buildingIndex}
                   types={SORTED_MOVE_VILLAGER_BUILDINGS}
                   isTypeAllowed={(type) =>
-                    isMoveVillagerBuildingAllowed(type, civilization)
+                    isBuildingAllowed(type, civilization)
                   }
                   onChange={updateBuildings}
                   isRemovable
@@ -1753,7 +1669,10 @@ const StepEditor = React.memo(function StepEditor({
                 onClick={() =>
                   updateBuildings([
                     {
-                      type: getFilteredBuildingsForCivilization(civilization)[0],
+                      type:
+                        MOVE_VILLAGER_ALLOWED_BUILDINGS.find((type) =>
+                          isBuildingAllowed(type, civilization)
+                        ) ?? "townCenter",
                       count: 1,
                     },
                   ])
@@ -1785,6 +1704,7 @@ const StepEditor = React.memo(function StepEditor({
             <StepActionLabel text="Push" />
             <StepToken>
               <CountSelect
+                label="Deer count"
                 count={step.count}
                 options={DEER_COUNT_OPTIONS}
                 onChange={(count) =>
@@ -1811,12 +1731,17 @@ const StepEditor = React.memo(function StepEditor({
                 <StepToken>
                   <div className="relative">
                     <StepSelect
+                      label="Technology"
                       value={tech}
                       options={[
                         { value: "", label: "Select technology..." },
                         ...RESEARCHABLE_TECHNOLOGIES.filter(
                           (value) =>
-                            value === tech || !isSameTechnology(value, tech)
+                            value === tech ||
+                            (!isSameTechnology(value, tech) &&
+                              isCurrentTech(value) &&
+                              isAvailable(getTechRule(value), civilization) &&
+                              !isFreeTech(value, civilization))
                         ).map((value) => ({
                           value,
                           label: getTechnologyLabel(value),
@@ -1835,7 +1760,7 @@ const StepEditor = React.memo(function StepEditor({
                           )
                         )
                       }
-                      className="w-32 pr-6"
+                      className="w-32"
                     />
                     {techs.length > 1 && (
                       <RemoveButton
@@ -1864,6 +1789,7 @@ const StepEditor = React.memo(function StepEditor({
           <SentenceContainer>
             <StepActionLabel text="Research" />
             <StepSelect
+              label="Age"
               value={step.age}
               options={AGE_OPTIONS}
               currentLabel={getAgeLabel(step.age)}
@@ -1876,6 +1802,7 @@ const StepEditor = React.memo(function StepEditor({
         return (
           <SentenceContainer>
             <StepSelect
+              label="Age"
               value={step.age}
               options={AGE_OPTIONS}
               currentLabel={getAgeLabel(step.age)}
@@ -1887,7 +1814,7 @@ const StepEditor = React.memo(function StepEditor({
         );
       case "build": {
         const buildings = step.buildings || [];
-        const unusedBuildingType = getUnusedBuildingType(buildings);
+        const unusedBuildingType = getUnusedBuildingType(buildings, civilization);
         const updateBuildings = (nextBuildings: Building[]) =>
           updateStep({ ...step, buildings: nextBuildings });
 
@@ -1936,7 +1863,7 @@ const StepEditor = React.memo(function StepEditor({
               type="text"
               value={step.text || ""}
               onChange={(e) => updateStep({ ...step, text: e.target.value })}
-              className={`${sentenceInputClass} flex-1 w-full min-w-[24rem] max-w-2xl`}
+              className={`${sentenceInputClass} flex-1 w-full min-w-[min(100%,24rem)] max-w-2xl`}
             />
           </SentenceContainer>
         );
@@ -1945,6 +1872,7 @@ const StepEditor = React.memo(function StepEditor({
           <SentenceContainer>
             <StepToken>
               <StepSelect
+                label="Buy or sell"
                 value={step.action}
                 options={GAME_CONSTANTS.tradeActions.map(({ value }) => ({
                   value,
@@ -1958,6 +1886,7 @@ const StepEditor = React.memo(function StepEditor({
             </StepToken>
             <StepToken>
               <CountSelect
+                label="Trade amount"
                 count={step.count || 100}
                 options={TRADE_COUNT_OPTIONS}
                 onChange={(count) => updateStep({ ...step, count })}
@@ -1966,6 +1895,7 @@ const StepEditor = React.memo(function StepEditor({
             </StepToken>
             <StepToken>
               <StepSelect
+                label="Resource"
                 value={step.resource || "food"}
                 options={["food", "wood", "stone"].map((resource) => ({
                   value: resource,
@@ -1986,6 +1916,7 @@ const StepEditor = React.memo(function StepEditor({
               <div className="flex items-center gap-2">
                 {!SINGLE_UNIT_ONLY_UNITS.has(step.unit) && (
                   <StepSelect
+                    label="Unit count"
                     value={String(step.count || 1)}
                     options={toSelectOptions(COUNT_OPTIONS_WITH_INFINITY)}
                     onChange={(count) =>
@@ -1994,12 +1925,15 @@ const StepEditor = React.memo(function StepEditor({
                         count: count === "∞" ? count : Number(count) || 1,
                       })
                     }
-                    className="w-10"
+                    className="w-12"
                   />
                 )}
                 <StepSelect
+                  label="Unit"
                   value={step.unit || ""}
-                  options={UNIT_OPTIONS}
+                  options={UNIT_OPTIONS.filter(({ value }) =>
+                    isAvailable(getUnitRule(value), civilization)
+                  )}
                   currentLabel={getUnitLabel(step.unit || "")}
                   onChange={(unit) =>
                     updateStep({
@@ -2051,13 +1985,14 @@ const StepEditor = React.memo(function StepEditor({
                 decisionCaretPositionRef.current =
                   selectionStart ?? value.length;
               }}
-              className={`${sentenceInputClass} flex-1 w-full min-w-[24rem] max-w-2xl`}
+              className={`${sentenceInputClass} flex-1 w-full min-w-[min(100%,24rem)] max-w-2xl`}
             />
           </SentenceContainer>
         );
       case "collectGold":
         return (
           <StepSelect
+            label="Gold task"
             value={step.task || ""}
             options={[
               { value: "", label: "Select task..." },
@@ -2137,58 +2072,53 @@ const StepEditor = React.memo(function StepEditor({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      <span className="w-10 shrink-0 text-right text-xs font-semibold uppercase tracking-wide text-foreground/40">
+      <button
+        className="inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-default text-foreground/50 transition-colors enabled:hover:bg-muted enabled:hover:text-foreground dark:enabled:hover:bg-interactive-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground disabled:text-foreground/20 disabled:cursor-not-allowed cursor-grab active:cursor-grabbing"
+        type="button"
+        aria-label="Drag to reorder step"
+        title="Drag to reorder"
+        draggable={!isDragDisabled}
+        onDragStart={handleDragStart}
+        onDragEnd={onDragEnd}
+        disabled={isDragDisabled}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className="h-4 w-4 fill-current"
+        >
+          <circle cx="7" cy="4" r="1.5" />
+          <circle cx="13" cy="4" r="1.5" />
+          <circle cx="7" cy="10" r="1.5" />
+          <circle cx="13" cy="10" r="1.5" />
+          <circle cx="7" cy="16" r="1.5" />
+          <circle cx="13" cy="16" r="1.5" />
+        </svg>
+      </button>
+      <span className="w-7 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground/40">
         #{index + 1}
       </span>
-      <div className="bg-muted rounded-default p-3 flex items-center gap-0 flex-1 min-h-16">
-        {renderSentence()}
-      </div>
-      <label className="flex items-center gap-1 cursor-pointer text-sm text-foreground hover:text-primary transition-colors whitespace-nowrap">
-        <input
-          type="checkbox"
-          checked={step.optional || false}
-          onChange={(e) => {
-            onUpdate(index, {
-              ...step,
-              optional: e.target.checked || undefined,
-            });
-          }}
-          className="cursor-pointer"
-        />
-        <span>Optional</span>
-      </label>
-      <div className="flex flex-col gap-0">
-        <button
-          className="inline-flex h-10 w-8 items-center justify-center rounded-default dark:bg-muted dark:enabled:hover:bg-interactive-hover text-foreground/70 transition-colors hover:text-primary disabled:text-foreground/40 disabled:cursor-not-allowed cursor-grab active:cursor-grabbing"
-          type="button"
-          aria-label="Drag to reorder step"
-          title="Drag to reorder"
-          draggable={!isDragDisabled}
-          onDragStart={handleDragStart}
-          onDragEnd={onDragEnd}
-          disabled={isDragDisabled}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="h-4 w-4 fill-current"
-          >
-            <circle cx="6" cy="4" r="1.5" />
-            <circle cx="14" cy="4" r="1.5" />
-            <circle cx="6" cy="10" r="1.5" />
-            <circle cx="14" cy="10" r="1.5" />
-            <circle cx="6" cy="16" r="1.5" />
-            <circle cx="14" cy="16" r="1.5" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="text-sm text-cancel hover:text-cancel/80 transition-colors cursor-pointer rounded-default dark:bg-muted dark:hover:bg-interactive-hover"
-          onClick={() => onDelete(index)}
-          aria-label="Delete step"
-        >
-          ✕
-        </button>
+      <div className="bg-muted rounded-default p-3 flex items-center gap-3 flex-1 min-w-0 min-h-16">
+        <div className="flex flex-1 min-w-0 flex-col justify-center gap-2">
+          {renderSentence()}
+          {problems.map((problem) => (
+            <p key={problem} className="text-pretty text-sm text-cancel">
+              {problem}
+            </p>
+          ))}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {/* Older builds have optional age steps, which can still be changed */}
+          {(canBeOptional(step) || step.optional) && (
+            <OptionalToggle
+              isOptional={step.optional ?? false}
+              onChange={(isOptional) =>
+                updateStep({ ...step, optional: isOptional || undefined })
+              }
+            />
+          )}
+          <DeleteStepButton onClick={() => onDelete(index)} />
+        </div>
       </div>
     </div>
   );
@@ -2197,6 +2127,8 @@ const StepEditor = React.memo(function StepEditor({
   // Only re-render if these specific props change
   return (
     JSON.stringify(prevProps.step) === JSON.stringify(nextProps.step) &&
+    JSON.stringify(prevProps.problems) === JSON.stringify(nextProps.problems) &&
+    prevProps.civilization === nextProps.civilization &&
     prevProps.index === nextProps.index &&
     prevProps.totalSteps === nextProps.totalSteps &&
     prevProps.focusedDecisionIndex === nextProps.focusedDecisionIndex &&
@@ -2244,6 +2176,11 @@ function useGroupedStepElements(
     if (!steps) return [];
 
     const totalSteps = steps.length;
+    const stepProblems = getStepProblems(steps, civilization);
+    const getProblems = (index: number) =>
+      stepProblems
+        .filter(({ stepIndex }) => stepIndex === index)
+        .map(({ problem }) => problem);
     const groupedElements: React.ReactNode[] = [];
 
     for (let i = 0; i < steps.length; i++) {
@@ -2261,11 +2198,12 @@ function useGroupedStepElements(
         groupedElements.push(
           <div
             key={`decision-group-${i}`}
-            className="rounded-default bg-primary/10 py-2 space-y-4"
+            className="rounded-default bg-primary/10 py-2 pr-2 space-y-4"
           >
             <StepEditor
               step={step}
               index={i}
+              problems={getProblems(i)}
               totalSteps={totalSteps}
               civilization={civilization}
               onUpdate={handleStepUpdate}
@@ -2290,6 +2228,7 @@ function useGroupedStepElements(
                       <StepEditor
                         step={branchStep}
                         index={branchIndex}
+                        problems={getProblems(branchIndex)}
                         totalSteps={totalSteps}
                         civilization={civilization}
                         onUpdate={handleStepUpdate}
@@ -2316,6 +2255,7 @@ function useGroupedStepElements(
             <StepEditor
               step={step}
               index={i}
+              problems={getProblems(i)}
               totalSteps={totalSteps}
               civilization={civilization}
               onUpdate={handleStepUpdate}
@@ -2347,59 +2287,18 @@ function useGroupedStepElements(
   ]);
 }
 
-interface SelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
-
 function toSelectOptions(values: readonly string[]): SelectOption[] {
   return values.map((value) => ({ value, label: value }));
 }
 
-// Older builds contain values that can't be picked anymore. These are listed as
-// well, so they stay visible and only change when the author picks another one.
-function StepSelect({
-  value,
-  options,
-  currentLabel = value,
-  onChange,
-  className,
-}: {
-  value: string;
-  options: SelectOption[];
-  currentLabel?: string;
-  onChange: (value: string) => void;
-  className: string;
-}) {
-  const isListed = options.some((option) => option.value === value);
-
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`${sentenceInputClass} ${className}`}
-    >
-      {!isListed && <option value={value}>{currentLabel}</option>}
-      {options.map((option) => (
-        <option
-          key={option.value}
-          value={option.value}
-          disabled={option.disabled}
-        >
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 function CountSelect({
+  label,
   count,
   options = COUNT_OPTIONS,
   onChange,
-  className = "w-8",
+  className = "w-12",
 }: {
+  label: string;
   count: number | undefined;
   options?: readonly string[];
   onChange: (count: number) => void;
@@ -2407,6 +2306,7 @@ function CountSelect({
 }) {
   return (
     <StepSelect
+      label={label}
       value={String(count || 1)}
       options={toSelectOptions(options)}
       onChange={(value) => onChange(Number(value) || 1)}
@@ -2416,14 +2316,17 @@ function CountSelect({
 }
 
 function TaskSelect({
+  label,
   task,
   onChange,
 }: {
+  label: string;
   task: string;
   onChange: (task: string) => void;
 }) {
   return (
     <StepSelect
+      label={label}
       value={normalizeVillagerTaskValue(task)}
       options={SORTED_NEW_VILLAGER_TASKS.map((value) => ({
         value,
@@ -2467,11 +2370,13 @@ function BuildingToken({
     <StepToken>
       <div className="flex items-center gap-2">
         <CountSelect
+          label="Building count"
           count={building.count}
           onChange={(count) => updateBuilding({ count })}
         />
         <div className="relative">
           <StepSelect
+            label="Building"
             value={building.type}
             options={types.map((type) => ({
               value: type,
@@ -2480,7 +2385,7 @@ function BuildingToken({
             }))}
             currentLabel={getLabel(building.type)}
             onChange={(type) => updateBuilding({ type })}
-            className="w-32 pr-6"
+            className="w-32"
           />
           {isRemovable && (
             <RemoveButton
@@ -2514,5 +2419,54 @@ function StepWord({ children }: { children: React.ReactNode }) {
     <span className="text-xs font-semibold uppercase tracking-wide text-foreground whitespace-nowrap">
       {children}
     </span>
+  );
+}
+
+function OptionalToggle({
+  isOptional,
+  onChange,
+}: {
+  isOptional: boolean;
+  onChange: (isOptional: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isOptional}
+      title={isOptional ? "Make step required" : "Make step optional"}
+      onClick={() => onChange(!isOptional)}
+      className={`h-8 rounded-default px-2.5 text-xs font-medium text-pretty transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground ${
+        isOptional
+          ? "bg-primary/5 text-primary ring-1 ring-inset ring-primary/30 hover:ring-primary/60"
+          : "text-foreground/60 hover:bg-foreground/10 hover:text-foreground"
+      }`}
+    >
+      Optional
+    </button>
+  );
+}
+
+function DeleteStepButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Delete step"
+      title="Delete step"
+      onClick={onClick}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-default text-foreground/60 transition-colors hover:bg-cancel/15 hover:text-cancel focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="h-4 w-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+      </svg>
+    </button>
   );
 }

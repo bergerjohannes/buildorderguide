@@ -214,7 +214,7 @@ export function describeBuildStep(
       );
     }
     case "research": {
-      const techNames = step.tech.map((tech) => getTechnologyLabel(tech));
+      const techNames = (step.tech ?? []).map((tech) => getTechnologyLabel(tech));
       return prefixOptional(`Research ${techNames.join(" + ")}`);
     }
     case "ageUp": {

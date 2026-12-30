@@ -120,11 +120,7 @@ export default function BuildView({
   const hasValidationErrors = React.useMemo(() => {
     if (!normalizedBuild?.build || normalizedBuild.build.length === 0)
       return false;
-    const validationResult = validateBuildOrder(
-      normalizedBuild.build,
-      normalizedBuild.civilization
-    );
-    return !validationResult.isValid;
+    return validateBuildOrder(normalizedBuild.build).length > 0;
   }, [normalizedBuild]);
 
   const showViewToggle =
@@ -168,7 +164,7 @@ export default function BuildView({
         return (
           <>
             <ValidationWarnings
-              errors={[{ message: errorMessage, severity: "error" }]}
+              messages={[errorMessage]}
               title="Cannot Display Checkpoint View"
             />
             <p className="text-foreground/60 text-sm text-center">
@@ -214,12 +210,10 @@ export default function BuildView({
     return <BuildDisplay build={normalizedBuild} />;
   }, [normalizedBuild, supportsNewFormat, stepCount]);
 
-  const effectiveViewMode: ViewMode = supportsNewFormat
-    ? viewMode
-    : "checkpoints";
-
-  const content =
-    effectiveViewMode === "steps" ? stepsContent : checkpointsContent;
+  // The steps view lists the validation errors instead of the build
+  const isStepsView =
+    supportsNewFormat && (viewMode === "steps" || hasValidationErrors);
+  const content = isStepsView ? stepsContent : checkpointsContent;
 
   return (
     <div className={className}>

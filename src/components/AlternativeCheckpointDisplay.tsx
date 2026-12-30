@@ -10,6 +10,7 @@ import {
 import DecisionHeader from "@/components/DecisionHeader";
 import ResourceIcon from "@/components/ResourceIcon";
 import { getAgeImagePath } from "@/lib/imageUtils";
+import { formatUptime } from "@/lib/uptime";
 
 interface AlternativeCheckpointDisplayProps {
   alternatives: AlternativeCheckpointPath[];
@@ -193,6 +194,11 @@ export const BuildPhase = ({
           )}
           <h3 className="text-sm font-semibold text-foreground text-pretty truncate">
             {getPhaseTitle(checkpoint.type, index)}
+            {checkpoint.uptime !== undefined && (
+              <span className="text-xs sm:text-sm text-foreground/70 font-medium ml-2">
+                {formatUptime(checkpoint.uptime)}
+              </span>
+            )}
             {showVillagerCount && (
               <span className="text-xs sm:text-sm text-foreground/70 font-medium ml-2">
                 — {totalVillagers} Vils

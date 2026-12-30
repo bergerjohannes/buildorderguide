@@ -2,7 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import DatabaseService from "@/lib/database";
+import { getOptionLabel } from "@/lib/optionSearch";
+import Combobox from "./Combobox";
 import LoadingSpinner from "./LoadingSpinner";
+
+const PLACEHOLDER_IMAGE_URL = "/images/Other/BuildImagePlaceholder.png";
+const NO_IMAGE_VALUE = "no-image";
 
 interface ImageSelectorProps {
   availableImages: string[];
@@ -18,7 +23,6 @@ export default function ImageSelector({
   loading,
 }: ImageSelectorProps) {
   const [imageUrls, setImageUrls] = useState<{ [key: string]: string }>({});
-  const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     const loadImageUrls = async () => {
@@ -28,7 +32,7 @@ export default function ImageSelector({
           const url = await DatabaseService.getImageURLWithName(imageName);
           return { imageName, url };
         } catch {
-          return { imageName, url: "/images/Other/BuildImagePlaceholder.png" };
+          return { imageName, url: PLACEHOLDER_IMAGE_URL };
         }
       });
 
@@ -48,7 +52,7 @@ export default function ImageSelector({
   }, [availableImages]);
 
   const getCurrentImageUrl = () => {
-    if (!selectedImage) return "/images/Other/BuildImagePlaceholder.png";
+    if (!selectedImage) return PLACEHOLDER_IMAGE_URL;
 
     // Only show images if selectedImage is already a proper URL
     if (selectedImage.startsWith("http")) {
@@ -56,7 +60,7 @@ export default function ImageSelector({
     }
 
     // For any name-only values (like "Archer"), always show placeholder
-    return "/images/Other/BuildImagePlaceholder.png";
+    return PLACEHOLDER_IMAGE_URL;
   };
 
   const getSelectedImageName = () => {
@@ -84,79 +88,49 @@ export default function ImageSelector({
     );
   }
 
+  const selectedImageName = getSelectedImageName();
+
   return (
-    <div className="relative">
-      {/* Current Selection Display */}
-      <div
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover p-3 cursor-pointer transition-all duration-300"
-      >
-        <div className="flex items-center space-x-3">
-          <img
-            src={getCurrentImageUrl()}
-            alt="Selected build image"
-            className="w-16 h-16 object-cover rounded-default"
-            onError={(e) => {
-              e.currentTarget.src = "/images/Other/BuildImagePlaceholder.png";
-            }}
+    <Combobox
+      value={selectedImageName ?? NO_IMAGE_VALUE}
+      options={[
+        { value: NO_IMAGE_VALUE, label: "No image" },
+        ...availableImages.map((imageName) => ({ value: imageName })),
+      ]}
+      onChange={(value) =>
+        onImageSelect(value === NO_IMAGE_VALUE ? undefined : value)
+      }
+      ariaLabel="Build image"
+      displayText={selectedImageName || "No image selected"}
+      icon={
+        <OptionImage url={getCurrentImageUrl()} className="w-16 h-16 mr-3" />
+      }
+      triggerClassName="w-full bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover p-3 transition-all duration-300"
+      inputClassName="text-sm font-medium"
+      menuClassName="right-0 mt-1"
+      optionClassName="space-x-3 p-3 text-sm"
+      renderOption={(option) => (
+        <>
+          <OptionImage
+            url={imageUrls[option.value] || PLACEHOLDER_IMAGE_URL}
+            className="w-12 h-12"
           />
-          <p className="text-sm font-medium text-foreground">
-            {getSelectedImageName() || "No image selected"}
-          </p>
-        </div>
-      </div>
-
-      {/* Dropdown */}
-      {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-background dark:bg-muted rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted dark:border-foreground/15">
-          {/* No Image Option */}
-          <div
-            onClick={() => {
-              onImageSelect(undefined);
-              setIsOpen(false);
-            }}
-            className="flex items-center space-x-3 p-3 hover:bg-muted dark:hover:bg-interactive-hover cursor-pointer"
-          >
-            <img
-              src="/images/Other/BuildImagePlaceholder.png"
-              alt="No image"
-              className="w-12 h-12 object-cover rounded-default"
-            />
-            <span className="text-sm text-foreground">No image</span>
-          </div>
-
-          {/* Available Images */}
-          {availableImages.map((imageName) => (
-            <div
-              key={imageName}
-              onClick={() => {
-                onImageSelect(imageName);
-                setIsOpen(false);
-              }}
-              className="flex items-center space-x-3 p-3 hover:bg-muted dark:hover:bg-interactive-hover cursor-pointer"
-            >
-              <img
-                src={
-                  imageUrls[imageName] ||
-                  "/images/Other/BuildImagePlaceholder.png"
-                }
-                alt={imageName}
-                className="w-12 h-12 object-cover rounded-default"
-                onError={(e) => {
-                  e.currentTarget.src =
-                    "/images/Other/BuildImagePlaceholder.png";
-                }}
-              />
-              <span className="text-sm text-foreground">{imageName}</span>
-            </div>
-          ))}
-        </div>
+          <span>{getOptionLabel(option)}</span>
+        </>
       )}
+    />
+  );
+}
 
-      {/* Click outside to close */}
-      {isOpen && (
-        <div className="fixed inset-0 z-40 cursor-pointer" onClick={() => setIsOpen(false)} />
-      )}
-    </div>
+function OptionImage({ url, className }: { url: string; className: string }) {
+  return (
+    <img
+      src={url}
+      alt=""
+      className={`shrink-0 object-cover rounded-default ${className}`}
+      onError={(e) => {
+        e.currentTarget.src = PLACEHOLDER_IMAGE_URL;
+      }}
+    />
   );
 }

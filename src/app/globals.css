@@ -48,6 +48,11 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* Keeps focused elements from scrolling behind the sticky navigation. */
+html {
+  scroll-padding-top: 5rem;
+}
+
 button,
 [role="button"],
 a,
@@ -59,6 +64,13 @@ input[type="radio"],
 select,
 label {
   cursor: pointer;
+}
+
+/* Keep the page from scrolling behind the open mobile menu. The stable gutter keeps the
+   page width unchanged, so hiding the scrollbar can't switch to the desktop layout. */
+:root:has(.mobile-menu[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 
 /* Line clamp utility */
