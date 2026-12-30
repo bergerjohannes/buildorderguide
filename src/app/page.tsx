@@ -782,7 +782,7 @@ function BuildCard({
     >
       {/* Top Section - Full Width with Civ, Title, Author, Heart */}
       <div className="p-5 pb-0">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-1">
           <CivIcon civilization={build.civilization} showName={true} />
           <FavoriteButton
             isFavorited={isFavorited}
