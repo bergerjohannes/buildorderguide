@@ -1117,9 +1117,9 @@ export default function BuilderEditorPage() {
                     <p className="text-xs font-semibold uppercase tracking-wide text-foreground/60">
                       Editing build
                     </p>
-                    <h2 className="text-2xl font-semibold text-foreground">
+                    <h1 className="text-2xl font-semibold text-foreground">
                       {selectedBuild.title || "Untitled build"}
-                    </h2>
+                    </h1>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/80">
                       <span className="inline-flex items-center rounded-default bg-muted px-3 py-1 font-medium text-foreground">
                         Status: {getBuildStatusLabel(selectedBuild.status)}
@@ -1352,9 +1352,9 @@ export default function BuilderEditorPage() {
                 </div>
 
                 <div>
-                  <h3 className="text-md font-medium text-foreground mb-1">
+                  <h2 className="text-md font-medium text-foreground mb-1">
                     Steps
-                  </h3>
+                  </h2>
                 </div>
 
                 <div className="space-y-4">
@@ -1386,9 +1386,9 @@ export default function BuilderEditorPage() {
                 </div>
 
                 <div className="pt-6 border-t border-muted">
-                  <h3 className="text-md font-medium text-foreground mb-3">
+                  <h2 className="text-md font-medium text-foreground mb-3">
                     Preview
-                  </h3>
+                  </h2>
                   <BuildView
                     key={selectedBuild.id}
                     build={selectedBuild}
