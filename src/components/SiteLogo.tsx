@@ -18,7 +18,7 @@ export default function SiteLogo({ onClick }: SiteLogoProps) {
     >
       <Image
         src="/images/Other/Logo.png"
-        alt="Build Order Guide Logo"
+        alt=""
         width={32}
         height={32}
         className="flex-shrink-0"

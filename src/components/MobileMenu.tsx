@@ -94,12 +94,13 @@ export default function MobileMenu() {
         aria-haspopup="dialog"
       />
 
-      {/* Repeats the page header in the same spot, so the panel seems to unroll from below it. */}
+      {/* Repeats the page header in the same spot, so the panel seems to unroll from below it.
+          Fixed positioning keeps it there in Safari while the closing animation runs. */}
       <dialog
         ref={dialogRef}
         aria-label="Menu"
         onClick={handleDialogClick}
-        className="mobile-menu md:hidden w-full max-w-none max-h-none rounded-b-2xl bg-background text-foreground [clip-path:inset(0_0_calc(100%-4rem)_0)] open:[clip-path:inset(0)] starting:open:[clip-path:inset(0_0_calc(100%-4rem)_0)] transition-[clip-path,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/60"
+        className="mobile-menu md:hidden fixed inset-x-0 top-0 pointer-events-none open:pointer-events-auto w-full max-w-none max-h-none rounded-b-2xl bg-background text-foreground [clip-path:inset(0_0_calc(100%-4rem)_0)] open:[clip-path:inset(0)] starting:open:[clip-path:inset(0_0_calc(100%-4rem)_0)] transition-[clip-path,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/60"
       >
         <div className="flex max-h-dvh flex-col">
           <div className="flex min-h-16 shrink-0 items-center justify-between px-4">
