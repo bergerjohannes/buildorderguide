@@ -60,7 +60,8 @@ export default function Combobox<Option extends SearchableOption>({
 }: ComboboxProps<Option>) {
   const [state, setState] = useState<ComboboxState>({ type: "closed" });
   const inputRef = useRef<HTMLInputElement>(null);
-  const activeOptionRef = useRef<HTMLDivElement>(null);
+  // The active option, or the "No results" message when nothing matches
+  const scrollTargetRef =useRef<HTMLDivElement>(null);
   const listID = useId();
   const currentValueID = useId();
 
@@ -73,7 +74,7 @@ export default function Combobox<Option extends SearchableOption>({
 
   useEffect(() => {
     if (!shouldScrollToActive) return;
-    activeOptionRef.current?.scrollIntoView({ block: "nearest" });
+    scrollTargetRef.current?.scrollIntoView({ block: "nearest" });
   }, [shouldScrollToActive, activeIndex, query]);
 
   function close() {
@@ -242,7 +243,7 @@ export default function Combobox<Option extends SearchableOption>({
             {visibleOptions.map((option, index) => (
               <div
                 key={option.value}
-                ref={index === activeIndex ? activeOptionRef : undefined}
+                ref={index === activeIndex ? scrollTargetRef : undefined}
                 id={`${listID}-${index}`}
                 role="option"
                 aria-selected={option.value === value}
@@ -267,12 +268,13 @@ export default function Combobox<Option extends SearchableOption>({
             ))}
           </div>
           {visibleOptions.length === 0 && (
-            <p
+            <div
+              ref={scrollTargetRef}
               role="status"
               className={`text-foreground/60 text-pretty ${optionClassName}`}
             >
               No results
-            </p>
+            </div>
           )}
         </div>
       )}

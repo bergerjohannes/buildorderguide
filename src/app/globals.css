@@ -48,6 +48,11 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* Keeps focused elements from scrolling behind the sticky navigation. */
+html {
+  scroll-padding-top: 5rem;
+}
+
 button,
 [role="button"],
 a,
