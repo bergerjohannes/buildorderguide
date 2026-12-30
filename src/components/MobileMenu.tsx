@@ -99,49 +99,48 @@ export default function MobileMenu() {
             />
           </div>
 
-          <nav
-            aria-label="Main"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2"
-          >
-            <ul className="space-y-1">
-              {MENU_ITEMS.map((item) => (
-                <li key={item.href}>
-                  <MenuLink
-                    href={item.href}
-                    label={item.label}
-                    description={item.description}
-                    iconPath={item.iconPath}
-                    isActive={item.isActive(pathname)}
-                    isCurrentPage={pathname === item.href}
-                    onClick={closeMenu}
-                  />
-                </li>
-              ))}
-            </ul>
-          </nav>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+            <nav aria-label="Main" className="px-3 py-2">
+              <ul className="space-y-1">
+                {MENU_ITEMS.map((item) => (
+                  <li key={item.href}>
+                    <MenuLink
+                      href={item.href}
+                      label={item.label}
+                      description={item.description}
+                      iconPath={item.iconPath}
+                      isActive={item.isActive(pathname)}
+                      isCurrentPage={pathname === item.href}
+                      onClick={closeMenu}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </nav>
 
-          <div className="shrink-0 border-t border-foreground/10 px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {currentUser ? (
-              <MenuLink
-                href="/profile"
-                label="Profile"
-                description={currentUser.email ?? "Manage your account"}
-                iconPath={PROFILE_ICON_PATH}
-                isActive={pathname === "/profile"}
-                isCurrentPage={pathname === "/profile"}
-                onClick={closeMenu}
-              />
-            ) : (
-              <Link
-                href="/login"
-                onClick={closeMenu}
-                prefetch={false}
-                aria-current={pathname === "/login" ? "page" : undefined}
-                className={`flex min-h-12 items-center justify-center rounded-default bg-foreground font-medium text-background text-pretty transition-opacity active:opacity-80 ${FOCUS_CLASSES}`}
-              >
-                Login
-              </Link>
-            )}
+            <div className="mt-auto border-t border-foreground/10 px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {currentUser ? (
+                <MenuLink
+                  href="/profile"
+                  label="Profile"
+                  description={currentUser.email ?? "Manage your account"}
+                  iconPath={PROFILE_ICON_PATH}
+                  isActive={pathname === "/profile"}
+                  isCurrentPage={pathname === "/profile"}
+                  onClick={closeMenu}
+                />
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={closeMenu}
+                  prefetch={false}
+                  aria-current={pathname === "/login" ? "page" : undefined}
+                  className={`flex min-h-12 items-center justify-center rounded-default bg-foreground font-medium text-background text-pretty transition-opacity active:opacity-80 ${FOCUS_CLASSES}`}
+                >
+                  Login
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </dialog>
