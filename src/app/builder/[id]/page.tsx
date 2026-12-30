@@ -9,6 +9,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import EmptyState from "@/components/EmptyState";
 import Header from "@/components/Header";
 import ImageSelector from "@/components/ImageSelector";
+import StepSelect, { SelectOption } from "@/components/StepSelect";
 import ConfirmationDialog from "@/components/ConfirmationDialog";
 import ErrorModal from "@/components/ErrorModal";
 import BuildView from "@/components/BuildView";
@@ -1587,13 +1588,15 @@ const StepEditor = React.memo(function StepEditor({
 
         const countSelect = (
           <CountSelect
+            label="Villager count"
             count={step.count}
             onChange={(count) => updateStep({ ...step, count })}
           />
         );
+        // The key keeps the select focused when the sentence around it changes
         const taskToken = (
-          <StepToken>
-            <TaskSelect task={step.task} onChange={handleTaskChange} />
+          <StepToken key="task">
+            <TaskSelect label="Task" task={step.task} onChange={handleTaskChange} />
           </StepToken>
         );
         const buildingTokens = buildings.map((building, buildingIndex) => (
@@ -1709,6 +1712,7 @@ const StepEditor = React.memo(function StepEditor({
           <SentenceContainer>
             <StepToken>
               <CountSelect
+                label="Villager count"
                 count={step.count}
                 onChange={(count) => updateStep({ ...step, count })}
               />
@@ -1716,6 +1720,7 @@ const StepEditor = React.memo(function StepEditor({
             <ConnectorToken>from</ConnectorToken>
             <StepToken>
               <TaskSelect
+                label="Move from"
                 task={step.from}
                 onChange={(from) => updateStep({ ...step, from })}
               />
@@ -1723,6 +1728,7 @@ const StepEditor = React.memo(function StepEditor({
             <ConnectorToken>→</ConnectorToken>
             <StepToken>
               <TaskSelect
+                label="Move to"
                 task={step.to}
                 onChange={(to) => updateStep({ ...step, to })}
               />
@@ -1785,6 +1791,7 @@ const StepEditor = React.memo(function StepEditor({
             <StepActionLabel text="Push" />
             <StepToken>
               <CountSelect
+                label="Deer count"
                 count={step.count}
                 options={DEER_COUNT_OPTIONS}
                 onChange={(count) =>
@@ -1811,6 +1818,7 @@ const StepEditor = React.memo(function StepEditor({
                 <StepToken>
                   <div className="relative">
                     <StepSelect
+                      label="Technology"
                       value={tech}
                       options={[
                         { value: "", label: "Select technology..." },
@@ -1835,7 +1843,7 @@ const StepEditor = React.memo(function StepEditor({
                           )
                         )
                       }
-                      className="w-32 pr-6"
+                      className="w-32"
                     />
                     {techs.length > 1 && (
                       <RemoveButton
@@ -1864,6 +1872,7 @@ const StepEditor = React.memo(function StepEditor({
           <SentenceContainer>
             <StepActionLabel text="Research" />
             <StepSelect
+              label="Age"
               value={step.age}
               options={AGE_OPTIONS}
               currentLabel={getAgeLabel(step.age)}
@@ -1876,6 +1885,7 @@ const StepEditor = React.memo(function StepEditor({
         return (
           <SentenceContainer>
             <StepSelect
+              label="Age"
               value={step.age}
               options={AGE_OPTIONS}
               currentLabel={getAgeLabel(step.age)}
@@ -1945,6 +1955,7 @@ const StepEditor = React.memo(function StepEditor({
           <SentenceContainer>
             <StepToken>
               <StepSelect
+                label="Buy or sell"
                 value={step.action}
                 options={GAME_CONSTANTS.tradeActions.map(({ value }) => ({
                   value,
@@ -1958,6 +1969,7 @@ const StepEditor = React.memo(function StepEditor({
             </StepToken>
             <StepToken>
               <CountSelect
+                label="Trade amount"
                 count={step.count || 100}
                 options={TRADE_COUNT_OPTIONS}
                 onChange={(count) => updateStep({ ...step, count })}
@@ -1966,6 +1978,7 @@ const StepEditor = React.memo(function StepEditor({
             </StepToken>
             <StepToken>
               <StepSelect
+                label="Resource"
                 value={step.resource || "food"}
                 options={["food", "wood", "stone"].map((resource) => ({
                   value: resource,
@@ -1986,6 +1999,7 @@ const StepEditor = React.memo(function StepEditor({
               <div className="flex items-center gap-2">
                 {!SINGLE_UNIT_ONLY_UNITS.has(step.unit) && (
                   <StepSelect
+                    label="Unit count"
                     value={String(step.count || 1)}
                     options={toSelectOptions(COUNT_OPTIONS_WITH_INFINITY)}
                     onChange={(count) =>
@@ -1994,10 +2008,11 @@ const StepEditor = React.memo(function StepEditor({
                         count: count === "∞" ? count : Number(count) || 1,
                       })
                     }
-                    className="w-10"
+                    className="w-12"
                   />
                 )}
                 <StepSelect
+                  label="Unit"
                   value={step.unit || ""}
                   options={UNIT_OPTIONS}
                   currentLabel={getUnitLabel(step.unit || "")}
@@ -2058,6 +2073,7 @@ const StepEditor = React.memo(function StepEditor({
       case "collectGold":
         return (
           <StepSelect
+            label="Gold task"
             value={step.task || ""}
             options={[
               { value: "", label: "Select task..." },
@@ -2347,59 +2363,18 @@ function useGroupedStepElements(
   ]);
 }
 
-interface SelectOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-}
-
 function toSelectOptions(values: readonly string[]): SelectOption[] {
   return values.map((value) => ({ value, label: value }));
 }
 
-// Older builds contain values that can't be picked anymore. These are listed as
-// well, so they stay visible and only change when the author picks another one.
-function StepSelect({
-  value,
-  options,
-  currentLabel = value,
-  onChange,
-  className,
-}: {
-  value: string;
-  options: SelectOption[];
-  currentLabel?: string;
-  onChange: (value: string) => void;
-  className: string;
-}) {
-  const isListed = options.some((option) => option.value === value);
-
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`${sentenceInputClass} ${className}`}
-    >
-      {!isListed && <option value={value}>{currentLabel}</option>}
-      {options.map((option) => (
-        <option
-          key={option.value}
-          value={option.value}
-          disabled={option.disabled}
-        >
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 function CountSelect({
+  label,
   count,
   options = COUNT_OPTIONS,
   onChange,
-  className = "w-8",
+  className = "w-12",
 }: {
+  label: string;
   count: number | undefined;
   options?: readonly string[];
   onChange: (count: number) => void;
@@ -2407,6 +2382,7 @@ function CountSelect({
 }) {
   return (
     <StepSelect
+      label={label}
       value={String(count || 1)}
       options={toSelectOptions(options)}
       onChange={(value) => onChange(Number(value) || 1)}
@@ -2416,14 +2392,17 @@ function CountSelect({
 }
 
 function TaskSelect({
+  label,
   task,
   onChange,
 }: {
+  label: string;
   task: string;
   onChange: (task: string) => void;
 }) {
   return (
     <StepSelect
+      label={label}
       value={normalizeVillagerTaskValue(task)}
       options={SORTED_NEW_VILLAGER_TASKS.map((value) => ({
         value,
@@ -2467,11 +2446,13 @@ function BuildingToken({
     <StepToken>
       <div className="flex items-center gap-2">
         <CountSelect
+          label="Building count"
           count={building.count}
           onChange={(count) => updateBuilding({ count })}
         />
         <div className="relative">
           <StepSelect
+            label="Building"
             value={building.type}
             options={types.map((type) => ({
               value: type,
@@ -2480,7 +2461,7 @@ function BuildingToken({
             }))}
             currentLabel={getLabel(building.type)}
             onChange={(type) => updateBuilding({ type })}
-            className="w-32 pr-6"
+            className="w-32"
           />
           {isRemovable && (
             <RemoveButton

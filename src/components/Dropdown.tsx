@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId } from "react";
 import Image from "next/image";
+import Combobox from "./Combobox";
+import { getOptionLabel } from "@/lib/optionSearch";
 
 interface DropdownOption {
   value: string;
@@ -26,100 +28,58 @@ export default function Dropdown({
   placeholder = "Select option",
   className = '',
 }: DropdownProps) {
-  const [isOpen, setIsOpen] = useState(false);
-
+  const inputID = useId();
   const selectedOption = options.find(option => option.value === value);
 
-  const handleSelect = (optionValue: string) => {
-    onChange(optionValue);
-    setIsOpen(false);
-  };
-
   return (
-    <div className={`relative ${className}`}>
+    <div className={className}>
       {label && (
-        <label className="block text-sm font-medium text-foreground mb-1 px-3">
+        <label
+          htmlFor={inputID}
+          className="block text-sm font-medium text-foreground mb-1 px-3 text-pretty"
+        >
           {label}
         </label>
       )}
-      
-      {/* Dropdown Button */}
-      <div
-        className="flex items-center w-full px-3 py-2 md:py-3 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover cursor-pointer transition-all duration-300"
-        onClick={() => setIsOpen(!isOpen)}
-      >
-        {selectedOption?.icon && (
-          <div className="w-6 h-6 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-3">
-            <Image
-              src={selectedOption.icon}
-              alt={selectedOption.label || selectedOption.value}
-              width={16}
-              height={16}
-              className="w-4 h-4"
-              onError={(e) => {
-                e.currentTarget.src = "/images/Civs/generic.png";
-              }}
-            />
-          </div>
-        )}
-        
-        <span className="flex-1 text-foreground font-medium">
-          {selectedOption ? (selectedOption.label || selectedOption.value) : placeholder}
-        </span>
-        
-        <svg
-          className={`w-5 h-5 text-foreground transition-transform ${
-            isOpen ? "rotate-180" : ""
-          }`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
-      </div>
-      
-      {/* Dropdown Menu */}
-      {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-background dark:bg-muted rounded-default shadow-hover z-50 max-h-64 overflow-y-auto border border-muted dark:border-foreground/15">
-          {options.map((option) => (
-            <div
-              key={option.value}
-              onClick={() => handleSelect(option.value)}
-              className="flex items-center p-3 hover:bg-muted dark:hover:bg-interactive-hover cursor-pointer"
-            >
-              {option.icon && (
-                <div className="w-6 h-6 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-3">
-                  <Image
-                    src={option.icon}
-                    alt={option.label || option.value}
-                    width={16}
-                    height={16}
-                    className="w-4 h-4"
-                    onError={(e) => {
-                      e.currentTarget.src = "/images/Civs/generic.png";
-                    }}
-                  />
-                </div>
-              )}
-              <span className="text-foreground">{option.label || option.value}</span>
-            </div>
-          ))}
-        </div>
-      )}
 
-      {/* Click Outside to Close */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-40"
-          onClick={() => setIsOpen(false)}
-        />
-      )}
+      <Combobox
+        value={value}
+        onChange={onChange}
+        options={options}
+        inputID={inputID}
+        ariaLabel={label ?? placeholder}
+        displayText={selectedOption ? getOptionLabel(selectedOption) : placeholder}
+        icon={selectedOption && <OptionIcon option={selectedOption} />}
+        triggerClassName="w-full px-3 py-2 md:py-3 bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default hover:shadow-hover transition-all duration-300"
+        inputClassName="font-medium"
+        menuClassName="right-0 mt-2"
+        optionClassName="p-3"
+        renderOption={(option) => (
+          <>
+            <OptionIcon option={option} />
+            <span>{getOptionLabel(option)}</span>
+          </>
+        )}
+      />
+    </div>
+  );
+}
+
+function OptionIcon({ option }: { option: DropdownOption }) {
+  if (!option.icon) return null;
+
+  return (
+    <div className="w-6 h-6 shrink-0 rounded-full bg-badge dark:ring-1 dark:ring-inset dark:ring-foreground/10 flex items-center justify-center mr-3">
+      <Image
+        src={option.icon}
+        alt=""
+        width={16}
+        height={16}
+        className="w-4 h-4"
+        onError={(e) => {
+          e.currentTarget.src = "/images/Civs/generic.png";
+        }}
+      />
     </div>
   );
 }
