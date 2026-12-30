@@ -18,12 +18,12 @@ export interface BuildValidationResult {
   errors: BuildValidationError[];
 }
 
-type IndexedBuildStep = {
+export type IndexedBuildStep = {
   step: BuildOrderStep;
   index: number;
 };
 
-function splitIntoAlternativePaths(
+export function splitIntoAlternativePaths(
   steps: BuildOrderStep[]
 ): IndexedBuildStep[][] {
   const firstDecisionIndex = steps.findIndex((step) => step.type === "decision");
@@ -74,8 +74,7 @@ function getAgeDisplayName(age: string): string {
 }
 
 export function validateBuildOrder(
-  steps: BuildOrderStep[],
-  civilization?: string
+  steps: BuildOrderStep[]
 ): BuildValidationResult {
   const errors: BuildValidationError[] = [];
   const errorSignatures = new Set<string>();
@@ -295,167 +294,6 @@ export function validateBuildOrder(
           stepIndex: index,
           severity: "error",
         });
-      }
-    }
-  }
-
-  // Check for civilization-specific building restrictions (skip for generic/meta civs)
-  const isGenericOrMetaCiv = ["Generic", "Meso", "South American"].includes(
-    civilization ?? ""
-  );
-  if (civilization && !isGenericOrMetaCiv) {
-    for (let i = 0; i < steps.length; i++) {
-      const step = steps[i];
-      const buildings =
-        (step.type === "newVillagers" ||
-          step.type === "moveVillagers" ||
-          step.type === "build") &&
-        step.buildings
-          ? step.buildings
-          : [];
-
-      for (const building of buildings) {
-        const buildingType = building.type;
-
-        // Poles cannot build mills (only folwarks)
-        if (civilization === "Poles" && buildingType === "mill") {
-          addError({
-            message: `Step ${i + 1}: Poles civilization cannot build mills. Use folwark instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Non-Poles cannot build folwarks
-        if (civilization !== "Poles" && buildingType === "folwark") {
-          addError({
-            message: `Step ${i + 1}: Only Poles civilization can build folwarks. Use mill instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Armenians and Georgians cannot build lumber camps or mining camps
-        if (
-          (civilization === "Armenians" || civilization === "Georgians") &&
-          (buildingType === "lumberCamp" || buildingType === "miningCamp")
-        ) {
-          addError({
-            message: `Step ${i + 1}: ${civilization} civilization cannot build ${
-              buildingType === "lumberCamp" ? "lumber camps" : "mining camps"
-            }. Use mule cart instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Non-Armenians/Georgians cannot build mule carts
-        if (
-          civilization !== "Armenians" &&
-          civilization !== "Georgians" &&
-          buildingType === "muleCart"
-        ) {
-          addError({
-            message: `Step ${i + 1}: Only Armenians and Georgians civilizations can build mule carts. Use lumber camp or mining camp instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Hindustanis and Persians can build caravanserai
-        if (
-          civilization !== "Hindustanis" &&
-          civilization !== "Persians" &&
-          buildingType === "caravanserai"
-        ) {
-          addError({
-            message: `Step ${i + 1}: Only Hindustanis and Persians civilizations can build caravanserai.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Sicilians cannot build watch tower, guard tower, or keep
-        if (
-          civilization === "Sicilians" &&
-          (buildingType === "watchTower" || buildingType === "guardTower" || buildingType === "keep")
-        ) {
-          addError({
-            message: `Step ${i + 1}: Sicilians civilization cannot build watch towers, guard towers, or keeps. Use donjon instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Sicilians can build donjon
-        if (civilization !== "Sicilians" && buildingType === "donjon") {
-          addError({
-            message: `Step ${i + 1}: Only Sicilians civilization can build donjons.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Portuguese can build feitoria
-        if (civilization !== "Portuguese" && buildingType === "feitoria") {
-          addError({
-            message: `Step ${i + 1}: Only Portuguese civilization can build feitorias.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Bulgarians can build krepost
-        if (civilization !== "Bulgarians" && buildingType === "krepost") {
-          addError({
-            message: `Step ${i + 1}: Only Bulgarians civilization can build kreposts.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Armenians and Georgians can build fortified church (not monastery)
-        if (
-          (civilization === "Armenians" || civilization === "Georgians") &&
-          buildingType === "monastery"
-        ) {
-          addError({
-            message: `Step ${i + 1}: ${civilization} civilization cannot build monasteries. Use fortified church instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Armenians and Georgians can build fortified church
-        if (
-          civilization !== "Armenians" &&
-          civilization !== "Georgians" &&
-          buildingType === "fortifiedChurch"
-        ) {
-          addError({
-            message: `Step ${i + 1}: Only Armenians and Georgians civilizations can build fortified churches. Use monastery instead.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Malay can build harbor
-        if (civilization !== "Malay" && buildingType === "harbor") {
-          addError({
-            message: `Step ${i + 1}: Only Malay civilization can build harbors.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
-
-        // Only Khitans can build pasture
-        if (civilization !== "Khitans" && buildingType === "pasture") {
-          addError({
-            message: `Step ${i + 1}: Only Khitans civilization can build pastures.`,
-            stepIndex: i,
-            severity: "error",
-          });
-        }
       }
     }
   }

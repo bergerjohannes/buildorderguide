@@ -42,7 +42,15 @@ import { toTitleCaseLabel } from "@/lib/text";
 import { getBuildStatusLabel, normalizeBuildStatus } from "@/lib/buildStatus";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
 import { OFFICIAL_PUBLISHER_ID } from "@/lib/constants";
-import { validateBuildOrder } from "@/lib/buildValidation";
+import {
+  getBuildingRule,
+  getTechRule,
+  getUnitRule,
+  isAvailable,
+  isCurrentTech,
+  isFreeTech,
+} from "@/lib/gameRules";
+import { getPublishErrors, validateStepRequirements } from "@/lib/stepRequirements";
 
 type StepType = BuildOrderStep["type"];
 
@@ -96,6 +104,7 @@ interface StepEditorProps {
   index: number;
   totalSteps: number;
   civilization: string | undefined;
+  problems: string[];
   onUpdate: (
     index: number,
     step: BuildOrderStep,
@@ -196,77 +205,11 @@ const SORTED_MOVE_VILLAGER_BUILDINGS = [...MOVE_VILLAGER_ALLOWED_BUILDINGS].sort
 );
 const ALL_BUILDING_TYPES = GAME_CONSTANTS.buildings.map(({ value }) => value);
 
-function isMoveVillagerBuildingAllowed(
-  building: string,
-  civilization: string | undefined
-): boolean {
-  // Poles use folwark instead of mill
-  if (civilization === "Poles" && building === "mill") return false;
-
-  // Armenians and Georgians use mule cart instead of lumber camp and mining camp
-  if ((civilization === "Armenians" || civilization === "Georgians") &&
-    (building === "lumberCamp" || building === "miningCamp")) return false;
-
-  // Only Armenians and Georgians can build mule cart
-  if (civilization !== "Armenians" && civilization !== "Georgians" && building === "muleCart") return false;
-
-  // Only Poles can build folwark
-  if (civilization !== "Poles" && building === "folwark") return false;
-
-  return true;
-}
-
-function getFilteredBuildingsForCivilization(
-  civilization: string | undefined
-): readonly string[] {
-  const buildings = [...MOVE_VILLAGER_ALLOWED_BUILDINGS];
-  return buildings.filter((b) => isMoveVillagerBuildingAllowed(b, civilization));
-}
-
 function isBuildingAllowed(
   building: string,
   civilization: string | undefined
 ): boolean {
-  // Poles use folwark instead of mill
-  if (civilization === "Poles" && building === "mill") return false;
-
-  // Armenians and Georgians use mule cart instead of lumber camp and mining camp
-  if ((civilization === "Armenians" || civilization === "Georgians") &&
-    (building === "lumberCamp" || building === "miningCamp")) return false;
-
-  // Only Armenians and Georgians can build mule cart
-  if (civilization !== "Armenians" && civilization !== "Georgians" && building === "muleCart") return false;
-
-  // Only Poles can build folwark
-  if (civilization !== "Poles" && building === "folwark") return false;
-
-  // Only Hindustanis and Persians can build caravanserai
-  if (civilization !== "Hindustanis" && civilization !== "Persians" && building === "caravanserai") return false;
-
-  // Sicilians cannot build watch tower, guard tower, or keep
-  if (civilization === "Sicilians" &&
-    (building === "watchTower" || building === "guardTower" || building === "keep")) return false;
-
-  // Only Sicilians can build donjon
-  if (civilization !== "Sicilians" && building === "donjon") return false;
-
-  // Only Portuguese can build feitoria
-  if (civilization !== "Portuguese" && building === "feitoria") return false;
-
-  // Only Bulgarians can build krepost
-  if (civilization !== "Bulgarians" && building === "krepost") return false;
-
-  // Armenians and Georgians can build fortified church (not monastery)
-  if ((civilization === "Armenians" || civilization === "Georgians") && building === "monastery") return false;
-  if (civilization !== "Armenians" && civilization !== "Georgians" && building === "fortifiedChurch") return false;
-
-  // Only Malay can build harbor
-  if (civilization !== "Malay" && building === "harbor") return false;
-
-  // Only Khitans can build pasture
-  if (civilization !== "Khitans" && building === "pasture") return false;
-
-  return true;
+  return isAvailable(getBuildingRule(building), civilization);
 }
 
 const COUNT_OPTIONS = Array.from({ length: 10 }, (_, index) =>
@@ -308,9 +251,14 @@ const RESEARCHABLE_TECHNOLOGIES = GAME_CONSTANTS.technologies
 const getDefaultBuildingType = () =>
   GAME_CONSTANTS.buildings[0]?.value || "house";
 
-function getUnusedBuildingType(buildings: Building[]): string | undefined {
+function getUnusedBuildingType(
+  buildings: Building[],
+  civilization: string | undefined
+): string | undefined {
   return ALL_BUILDING_TYPES.find(
-    (type) => !buildings.some((building) => building.type === type)
+    (type) =>
+      isBuildingAllowed(type, civilization) &&
+      !buildings.some((building) => building.type === type)
   );
 }
 
@@ -830,52 +778,7 @@ export default function BuilderEditorPage() {
       errors.push("Image is required to publish.");
     }
 
-    if (!build.build) {
-      return errors;
-    }
-
-    // First, run the comprehensive validation that includes duplicate tech checks
-    const validationResult = validateBuildOrder(build.build, civ);
-    if (!validationResult.isValid) {
-      const validationErrorMessages = validationResult.errors
-        .filter((e) => e.severity === "error")
-        .map((e) => e.message);
-      errors.push(...validationErrorMessages);
-    }
-
-    // Then check for building-specific errors
-    build.build.forEach((step, index) => {
-      const stepNum = index + 1;
-
-      if (step.type === "newVillagers") {
-        const typedStep = step as Extract<BuildOrderStep, { type: "newVillagers" }>;
-        if (typedStep.buildings) {
-          typedStep.buildings.forEach((b) => {
-            if (!isBuildingAllowed(b.type, civ)) {
-              errors.push(
-                `Step ${stepNum}: Building '${getBuildingLabel(
-                  b.type
-                )}' is not allowed for ${civ}.`
-              );
-            }
-          });
-        }
-      } else if (step.type === "moveVillagers") {
-        const typedStep = step as Extract<BuildOrderStep, { type: "moveVillagers" }>;
-        if (typedStep.buildings) {
-          typedStep.buildings.forEach((b) => {
-            if (!isMoveVillagerBuildingAllowed(b.type, civ)) {
-              errors.push(
-                `Step ${stepNum}: Building '${getBuildingLabel(
-                  b.type
-                )}' is not allowed for ${civ}.`
-              );
-            }
-          });
-        }
-      }
-    });
-
+    errors.push(...getPublishErrors(build.build ?? [], civ));
     return errors;
   }, []);
 
@@ -1521,6 +1424,7 @@ const StepEditor = React.memo(function StepEditor({
   index,
   totalSteps,
   civilization,
+  problems,
   onUpdate,
   onDelete,
   onReorder,
@@ -1563,7 +1467,7 @@ const StepEditor = React.memo(function StepEditor({
         const buildings = step.buildings || [];
         const task = normalizeVillagerTaskValue(step.task);
         const villagerCount = Number(step.count) || 1;
-        const unusedBuildingType = getUnusedBuildingType(buildings);
+        const unusedBuildingType = getUnusedBuildingType(buildings, civilization);
 
         const updateBuildings = (nextBuildings: Building[]) =>
           updateStep({ ...step, buildings: nextBuildings });
@@ -1747,7 +1651,7 @@ const StepEditor = React.memo(function StepEditor({
                   buildingIndex={buildingIndex}
                   types={SORTED_MOVE_VILLAGER_BUILDINGS}
                   isTypeAllowed={(type) =>
-                    isMoveVillagerBuildingAllowed(type, civilization)
+                    isBuildingAllowed(type, civilization)
                   }
                   onChange={updateBuildings}
                   isRemovable
@@ -1759,7 +1663,10 @@ const StepEditor = React.memo(function StepEditor({
                 onClick={() =>
                   updateBuildings([
                     {
-                      type: getFilteredBuildingsForCivilization(civilization)[0],
+                      type:
+                        MOVE_VILLAGER_ALLOWED_BUILDINGS.find((type) =>
+                          isBuildingAllowed(type, civilization)
+                        ) ?? "townCenter",
                       count: 1,
                     },
                   ])
@@ -1824,7 +1731,11 @@ const StepEditor = React.memo(function StepEditor({
                         { value: "", label: "Select technology..." },
                         ...RESEARCHABLE_TECHNOLOGIES.filter(
                           (value) =>
-                            value === tech || !isSameTechnology(value, tech)
+                            value === tech ||
+                            (!isSameTechnology(value, tech) &&
+                              isCurrentTech(value) &&
+                              isAvailable(getTechRule(value), civilization) &&
+                              !isFreeTech(value, civilization))
                         ).map((value) => ({
                           value,
                           label: getTechnologyLabel(value),
@@ -1897,7 +1808,7 @@ const StepEditor = React.memo(function StepEditor({
         );
       case "build": {
         const buildings = step.buildings || [];
-        const unusedBuildingType = getUnusedBuildingType(buildings);
+        const unusedBuildingType = getUnusedBuildingType(buildings, civilization);
         const updateBuildings = (nextBuildings: Building[]) =>
           updateStep({ ...step, buildings: nextBuildings });
 
@@ -2014,7 +1925,9 @@ const StepEditor = React.memo(function StepEditor({
                 <StepSelect
                   label="Unit"
                   value={step.unit || ""}
-                  options={UNIT_OPTIONS}
+                  options={UNIT_OPTIONS.filter(({ value }) =>
+                    isAvailable(getUnitRule(value), civilization)
+                  )}
                   currentLabel={getUnitLabel(step.unit || "")}
                   onChange={(unit) =>
                     updateStep({
@@ -2156,8 +2069,13 @@ const StepEditor = React.memo(function StepEditor({
       <span className="w-10 shrink-0 text-right text-xs font-semibold uppercase tracking-wide text-foreground/40">
         #{index + 1}
       </span>
-      <div className="bg-muted rounded-default p-3 flex items-center gap-0 flex-1 min-h-16">
-        {renderSentence()}
+      <div className="bg-muted rounded-default p-3 flex flex-col justify-center gap-2 flex-1 min-h-16">
+        <div className="flex items-center gap-0">{renderSentence()}</div>
+        {problems.map((problem) => (
+          <p key={problem} className="text-pretty text-sm text-cancel">
+            {problem}
+          </p>
+        ))}
       </div>
       <label className="flex items-center gap-1 cursor-pointer text-sm text-foreground hover:text-primary transition-colors whitespace-nowrap">
         <input
@@ -2213,6 +2131,8 @@ const StepEditor = React.memo(function StepEditor({
   // Only re-render if these specific props change
   return (
     JSON.stringify(prevProps.step) === JSON.stringify(nextProps.step) &&
+    JSON.stringify(prevProps.problems) === JSON.stringify(nextProps.problems) &&
+    prevProps.civilization === nextProps.civilization &&
     prevProps.index === nextProps.index &&
     prevProps.totalSteps === nextProps.totalSteps &&
     prevProps.focusedDecisionIndex === nextProps.focusedDecisionIndex &&
@@ -2260,6 +2180,11 @@ function useGroupedStepElements(
     if (!steps) return [];
 
     const totalSteps = steps.length;
+    const stepProblems = validateStepRequirements(steps, civilization);
+    const getProblems = (index: number) =>
+      stepProblems
+        .filter(({ stepIndex }) => stepIndex === index)
+        .map(({ problem }) => problem);
     const groupedElements: React.ReactNode[] = [];
 
     for (let i = 0; i < steps.length; i++) {
@@ -2282,6 +2207,7 @@ function useGroupedStepElements(
             <StepEditor
               step={step}
               index={i}
+              problems={getProblems(i)}
               totalSteps={totalSteps}
               civilization={civilization}
               onUpdate={handleStepUpdate}
@@ -2306,6 +2232,7 @@ function useGroupedStepElements(
                       <StepEditor
                         step={branchStep}
                         index={branchIndex}
+                        problems={getProblems(branchIndex)}
                         totalSteps={totalSteps}
                         civilization={civilization}
                         onUpdate={handleStepUpdate}
@@ -2332,6 +2259,7 @@ function useGroupedStepElements(
             <StepEditor
               step={step}
               index={i}
+              problems={getProblems(i)}
               totalSteps={totalSteps}
               civilization={civilization}
               onUpdate={handleStepUpdate}

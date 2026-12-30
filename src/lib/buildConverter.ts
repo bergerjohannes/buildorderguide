@@ -28,6 +28,7 @@ import {
 } from "@/lib/stepCounts";
 import { taskToResource } from "@/lib/taskUtils";
 import { addOptionalPrefix, toTitleCaseLabel } from "@/lib/text";
+import { getUptimesByStep } from "@/lib/uptime";
 
 type AgeType = "dark_age" | "feudal_age" | "castle_age" | "imperial_age";
 type TransitionType =
@@ -733,7 +734,9 @@ function buildCheckpoints(
   const checkpoints: Checkpoint[] = [];
   let checkpointCountAtBranchStart = 0;
   let currentCheckpointType: CheckpointOption = "dark_age";
+  let currentUptime: number | undefined;
   let currentVillagers = createEmptyVillagerDistribution();
+  const uptimesByStep = getUptimesByStep(steps, civilization);
 
   // Collected across the whole path
   const previousFarms = createSplitCount();
@@ -846,8 +849,13 @@ function buildCheckpoints(
       foodNote !== undefined ||
       goldNote !== undefined ||
       woodNote !== undefined;
+    // Some builds click up right away, which must not hide the age they reached
+    const isNewAgeReached =
+      isPhaseFinished &&
+      currentUptime !== undefined &&
+      checkpoints.at(-1)?.type !== currentCheckpointType;
 
-    if (hasContent) {
+    if (hasContent || isNewAgeReached) {
       checkpoints.push({
         type: currentCheckpointType,
         villagers: {
@@ -857,6 +865,7 @@ function buildCheckpoints(
           ...(woodNote && { woodNote }),
         },
         genericNotes: consolidateChronologicalActions(actions),
+        uptime: currentUptime,
       });
     }
 
@@ -899,6 +908,7 @@ function buildCheckpoints(
     if (step.type === "ageUp") {
       finishCheckpoint({ isPhaseFinished: true });
       currentCheckpointType = getTransitionType(step.age);
+      currentUptime = undefined;
       if (step.optional) {
         actions.push({
           stepIndex,
@@ -917,6 +927,7 @@ function buildCheckpoints(
         finishCheckpoint({ isPhaseFinished: true });
         currentCheckpointType = ageType;
       }
+      currentUptime = uptimesByStep.get(step);
       return;
     }
 
@@ -1019,6 +1030,7 @@ function buildCheckpoints(
       type: currentCheckpointType,
       villagers: { ...currentVillagers },
       genericNotes: [],
+      uptime: currentUptime,
     });
   }
 

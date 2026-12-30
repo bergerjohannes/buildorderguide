@@ -6,6 +6,7 @@ import EmptyState from "@/components/EmptyState";
 import { Build } from "@/types/build";
 import { BuildOrderStep } from "@/types/buildFormat";
 import { getFarmChangesByStep } from "@/lib/stepCounts";
+import { formatUptime, getUptimesByStep } from "@/lib/uptime";
 import { recalculateStepResources } from "@/lib/stepResources";
 import { describeBuildStep } from "@/lib/stepDescriptions";
 import { toTitleCaseLabel } from "@/lib/text";
@@ -172,6 +173,11 @@ export default function FocusMode({ build }: FocusModeProps) {
     [steps]
   );
 
+  const uptimesByStep = React.useMemo(
+    () => getUptimesByStep(steps, build.civilization),
+    [steps, build.civilization]
+  );
+
   const [selectedBranchIndex, setSelectedBranchIndex] = React.useState<number | null>(null);
   const [stepIndex, setStepIndex] = React.useState(0);
 
@@ -254,6 +260,7 @@ export default function FocusMode({ build }: FocusModeProps) {
     sequenceSteps[0] ?? focusStructure.branches[0]?.steps[0];
   const currentStepEntry = sequenceSteps[stepIndex] ?? fallbackStepEntry;
   const currentStep = currentStepEntry?.step;
+  const currentUptime = currentStep && uptimesByStep.get(currentStep);
   const villagerCount = countVillagers(currentStep);
   const description = currentStep
     ? describeBuildStep(
@@ -325,6 +332,11 @@ export default function FocusMode({ build }: FocusModeProps) {
             <div className="flex-1 flex items-center justify-center px-6">
               <div className="text-2xl sm:text-3xl font-semibold text-foreground text-center text-pretty">
                 {description || "—"}
+                {currentUptime !== undefined && (
+                  <span className="ml-3 text-lg sm:text-xl text-foreground/70 font-medium">
+                    {formatUptime(currentUptime)}
+                  </span>
+                )}
               </div>
             </div>
           )}

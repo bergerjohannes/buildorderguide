@@ -120,10 +120,7 @@ export default function BuildView({
   const hasValidationErrors = React.useMemo(() => {
     if (!normalizedBuild?.build || normalizedBuild.build.length === 0)
       return false;
-    const validationResult = validateBuildOrder(
-      normalizedBuild.build,
-      normalizedBuild.civilization
-    );
+    const validationResult = validateBuildOrder(normalizedBuild.build);
     return !validationResult.isValid;
   }, [normalizedBuild]);
 

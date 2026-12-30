@@ -1166,7 +1166,7 @@
     },
     {
       "value": "warships",
-      "label": "Warships"
+      "label": "Medium Warships"
     },
     {
       "value": "heavyWarships",
@@ -1227,6 +1227,18 @@
     {
       "value": "techDemolitionShip",
       "label": "Demolition Ship"
+    },
+    {
+      "value": "champiRunner",
+      "label": "Champi Runner"
+    },
+    {
+      "value": "champiWarrior",
+      "label": "Champi Warrior"
+    },
+    {
+      "value": "eliteChampiWarrior",
+      "label": "Elite Champi Warrior"
     }
   ],
   "buildings": [

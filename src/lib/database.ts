@@ -17,7 +17,7 @@ import {
 import { ref, listAll, getDownloadURL } from "firebase/storage";
 import { Build } from "@/types/build";
 import { BuildOrderStep } from "@/types/buildFormat";
-import { validateBuildOrder } from "./buildValidation";
+import { getPublishErrors } from "./stepRequirements";
 
 const DEFAULT_BUILD_STEPS: BuildOrderStep[] = [
   {
@@ -290,20 +290,14 @@ class DatabaseService {
     const draftBuild = draftSnap.data() as Build;
 
     // Validate the build before publishing
-    if (draftBuild.build && Array.isArray(draftBuild.build)) {
-      const validationResult = validateBuildOrder(
-        draftBuild.build,
-        draftBuild.civilization
+    const errors = getPublishErrors(
+      draftBuild.build ?? [],
+      draftBuild.civilization
+    );
+    if (errors.length > 0) {
+      throw new Error(
+        `Cannot publish build with validation errors:\n${errors.join("\n")}`
       );
-      if (!validationResult.isValid) {
-        const errorMessages = validationResult.errors
-          .filter((e) => e.severity === "error")
-          .map((e) => e.message)
-          .join("\n");
-        throw new Error(
-          `Cannot publish build with validation errors:\n${errorMessages}`
-        );
-      }
     }
 
     // Copy to published-builds collection with published status

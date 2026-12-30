@@ -9,6 +9,7 @@ import ResourceIcon from "@/components/ResourceIcon";
 import Image from "next/image";
 import { validateBuildOrder } from "@/lib/buildValidation";
 import { getFarmChangesByStep } from "@/lib/stepCounts";
+import { formatUptime, getUptimesByStep } from "@/lib/uptime";
 import ValidationWarnings from "@/components/ValidationWarnings";
 
 interface BuildDisplayProps {
@@ -19,6 +20,7 @@ interface AgeSection {
   title: string;
   steps: BuildOrderStep[];
   isTransition?: boolean;
+  uptime?: number; // When the age is reached, in seconds
 }
 
 interface AlternativePath {
@@ -32,17 +34,24 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
   }
 
   // Validate the build and collect any errors/warnings
-  const validationResult = validateBuildOrder(build.build, build.civilization);
+  const validationResult = validateBuildOrder(build.build);
 
   // If there are validation errors, show only the errors and don't render the build
   if (!validationResult.isValid) {
     return <ValidationWarnings errors={validationResult.errors} title="Cannot Display Build Order" />;
   }
 
-  const groupStepsByAge = (steps: BuildOrderStep[], startingAge?: string): AgeSection[] => {
+  const uptimesByStep = getUptimesByStep(build.build, build.civilization);
+
+  const groupStepsByAge = (
+    steps: BuildOrderStep[],
+    startingAge?: string,
+    startingUptime?: number
+  ): AgeSection[] => {
     const sections: AgeSection[] = [];
     let currentSteps: BuildOrderStep[] = [];
     let currentSectionTitle = startingAge || "Dark Age";
+    let currentUptime = startingUptime;
     let isInTransition = currentSectionTitle.startsWith("Advance to");
 
     steps.forEach((step) => {
@@ -51,8 +60,13 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
         currentSteps.push(step);
 
         // Save current section with the ageUp step
-        sections.push({ title: currentSectionTitle, steps: [...currentSteps] });
+        sections.push({
+          title: currentSectionTitle,
+          steps: [...currentSteps],
+          uptime: currentUptime,
+        });
         currentSteps = [];
+        currentUptime = undefined;
 
         // Start transition phase
         currentSectionTitle = `Advance to ${getAgeTitle(step.age)}`;
@@ -70,6 +84,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
 
         // Start actual age section
         currentSectionTitle = getAgeTitle(step.age);
+        currentUptime = uptimesByStep.get(step);
         isInTransition = false;
       } else {
         // Regular step - add to current accumulation
@@ -83,6 +98,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
         title: currentSectionTitle,
         steps: currentSteps,
         isTransition: isInTransition,
+        uptime: currentUptime,
       });
     }
 
@@ -112,6 +128,10 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     );
     const stepsBeforeFirstDecision = steps.slice(0, firstDecisionIndex);
     const ageAtFirstDecision = getCurrentAge(stepsBeforeFirstDecision);
+    const lastAgeStep = stepsBeforeFirstDecision.findLast(
+      (step) => step.type === "ageUp" || step.type === "newAge"
+    );
+    const uptimeAtFirstDecision = lastAgeStep && uptimesByStep.get(lastAgeStep);
 
     const branches: { decisionText: string; steps: BuildOrderStep[] }[] = [];
 
@@ -135,7 +155,11 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     branches.forEach((branch) => {
       alternatives.push({
         decisionText: branch.decisionText,
-        sections: groupStepsByAge(branch.steps, ageAtFirstDecision),
+        sections: groupStepsByAge(
+          branch.steps,
+          ageAtFirstDecision,
+          uptimeAtFirstDecision
+        ),
       });
     });
 
@@ -307,6 +331,11 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
                 <span className="font-semibold text-foreground text-pretty hidden sm:inline">
                   {section.title}
                 </span>
+                {section.uptime !== undefined && (
+                  <span className="text-xs sm:text-sm text-foreground/70 font-medium text-pretty">
+                    {formatUptime(section.uptime)}
+                  </span>
+                )}
               </div>
             </th>
             {usedResources.map((resource) => (
