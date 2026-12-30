@@ -1,9 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 
 interface InputProps {
-  type?: 'text' | 'textarea' | 'number';
+  type?: 'text' | 'textarea' | 'number' | 'email' | 'password';
   value: string | number;
   onChange: (value: string | number) => void;
   onBlur?: () => void;
@@ -12,6 +12,9 @@ interface InputProps {
   rows?: number;
   className?: string;
   min?: number;
+  autoComplete?: string;
+  required?: boolean;
+  disabled?: boolean;
 }
 
 export default function Input({
@@ -24,7 +27,11 @@ export default function Input({
   rows = 3,
   className = '',
   min,
+  autoComplete,
+  required,
+  disabled,
 }: InputProps) {
+  const inputID = useId();
   const baseClasses = "bg-background dark:bg-muted dark:hover:bg-interactive-hover rounded-default shadow-default focus:outline-none focus:ring-2 focus:ring-foreground text-foreground transition-colors";
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -45,27 +52,34 @@ export default function Input({
   return (
     <div>
       {label && (
-        <label className="block text-sm font-medium text-foreground mb-1">
+        <label htmlFor={inputID} className="block text-sm font-medium text-foreground mb-1 text-pretty">
           {label}
         </label>
       )}
       {type === 'textarea' ? (
         <textarea
+          id={inputID}
           value={value as string}
           onChange={handleChange}
           onBlur={onBlur}
           placeholder={placeholder}
           rows={rows}
+          required={required}
+          disabled={disabled}
           className={`${getInputClasses()} resize-none`}
         />
       ) : (
         <input
+          id={inputID}
           type={type}
           value={value}
           onChange={handleChange}
           onBlur={onBlur}
           placeholder={placeholder}
           min={min}
+          autoComplete={autoComplete}
+          required={required}
+          disabled={disabled}
           className={getInputClasses()}
         />
       )}

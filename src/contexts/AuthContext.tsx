@@ -2,12 +2,15 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import {
+  EmailAuthProvider,
   User,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signOut,
   onAuthStateChanged,
+  verifyBeforeUpdateEmail,
 } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 
@@ -16,6 +19,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  changeEmail: (newEmail: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   loading: boolean;
   isLoggingOut: boolean;
@@ -98,6 +102,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  // The email only changes once the user opens the link sent to the new address.
+  // Firebase then ends all sessions, so they have to sign in again.
+  async function changeEmail(newEmail: string, password: string) {
+    if (!currentUser?.email) {
+      throw new Error('You need to be signed in to change your email.');
+    }
+
+    const credential = EmailAuthProvider.credential(currentUser.email, password);
+    await reauthenticateWithCredential(currentUser, credential);
+    await verifyBeforeUpdateEmail(currentUser, newEmail);
+  }
+
   useEffect(() => {
     console.log('Setting up auth state listener...');
     const timeoutId: NodeJS.Timeout = setTimeout(() => {
@@ -137,6 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     login,
     register,
     resetPassword,
+    changeEmail,
     logout,
     loading,
     isLoggingOut,
