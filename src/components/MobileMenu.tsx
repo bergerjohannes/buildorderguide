@@ -89,7 +89,7 @@ export default function MobileMenu() {
         onClick={handleDialogClick}
         className="mobile-menu md:hidden ml-auto h-dvh max-h-none w-80 max-w-[85vw] bg-background text-foreground shadow-hover translate-x-full open:translate-x-0 starting:open:translate-x-full transition-[translate,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/50"
       >
-        <div className="flex h-full flex-col overflow-y-auto overscroll-contain">
+        <div className="flex h-full flex-col">
           <div className="flex h-16 shrink-0 items-center justify-between pl-6 pr-4">
             <span className="text-lg font-bold text-pretty">Menu</span>
             <IconButton
@@ -99,7 +99,10 @@ export default function MobileMenu() {
             />
           </div>
 
-          <nav aria-label="Main" className="px-3 py-2">
+          <nav
+            aria-label="Main"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2"
+          >
             <ul className="space-y-1">
               {MENU_ITEMS.map((item) => (
                 <li key={item.href}>
@@ -117,7 +120,7 @@ export default function MobileMenu() {
             </ul>
           </nav>
 
-          <div className="mt-auto border-t border-foreground/10 px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="shrink-0 border-t border-foreground/10 px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {currentUser ? (
               <MenuLink
                 href="/profile"
@@ -133,6 +136,7 @@ export default function MobileMenu() {
                 href="/login"
                 onClick={closeMenu}
                 prefetch={false}
+                aria-current={pathname === "/login" ? "page" : undefined}
                 className={`flex min-h-12 items-center justify-center rounded-default bg-foreground font-medium text-background text-pretty transition-opacity active:opacity-80 ${FOCUS_CLASSES}`}
               >
                 Login
@@ -187,7 +191,7 @@ function MenuLink({
         >
           {label}
         </span>
-        <span className="block truncate text-sm text-foreground/70">
+        <span className="block wrap-anywhere text-pretty text-sm text-foreground/70">
           {description}
         </span>
       </span>
