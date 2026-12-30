@@ -29,7 +29,7 @@ const MENU_ITEMS: MenuItem[] = [
     href: "/builder",
     label: "Builder",
     description: "Create your own builds",
-    image: "/images/Res/Aoe2de_builder.png",
+    image: "/images/Other/TreadmillCrane.png",
     colorClasses: "from-amber-500/30 to-amber-500/10",
     isActive: (pathname) => pathname.startsWith("/builder"),
   },
