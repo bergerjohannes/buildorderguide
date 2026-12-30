@@ -338,26 +338,31 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
                 )}
               </div>
             </th>
-            {usedResources.map((resource) => (
-              <th
-                key={resource}
-                className="py-3 px-1 sm:px-4 text-center align-middle w-[1%] whitespace-nowrap min-w-[2rem] sm:min-w-[3rem]"
-              >
-                <div className="w-4 h-4 sm:w-6 sm:h-6 mx-auto">
-                  <ResourceIcon resource={resource} width={16} height={16} />
-                </div>
-              </th>
-            ))}
-            <th className="py-3 px-3 text-center align-middle w-[1%] whitespace-nowrap rounded-tr-default hidden sm:table-cell">
-              <div className="flex items-center justify-center">
-                <Image
-                  src="/images/Res/Aoe2de_villagers.png"
-                  alt="Total Villagers"
-                  width={16}
-                  height={16}
-                />
-              </div>
-            </th>
+            {/* Without steps, only the title is shown */}
+            {section.steps.length > 0 && (
+              <>
+                {usedResources.map((resource) => (
+                  <th
+                    key={resource}
+                    className="py-3 px-1 sm:px-4 text-center align-middle w-[1%] whitespace-nowrap min-w-[2rem] sm:min-w-[3rem]"
+                  >
+                    <div className="w-4 h-4 sm:w-6 sm:h-6 mx-auto">
+                      <ResourceIcon resource={resource} width={16} height={16} />
+                    </div>
+                  </th>
+                ))}
+                <th className="py-3 px-3 text-center align-middle w-[1%] whitespace-nowrap rounded-tr-default hidden sm:table-cell">
+                  <div className="flex items-center justify-center">
+                    <Image
+                      src="/images/Res/Aoe2de_villagers.png"
+                      alt="Total Villagers"
+                      width={16}
+                      height={16}
+                    />
+                  </div>
+                </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
