@@ -11,6 +11,7 @@ import Image from "next/image";
 import { formatStepProblem, validateBuildOrder } from "@/lib/buildValidation";
 import { getFarmChangesByStep } from "@/lib/stepCounts";
 import { formatUptime, getUptimesByStep } from "@/lib/uptime";
+import { getAgeColorClass } from "@/lib/ageColors";
 import ValidationWarnings from "@/components/ValidationWarnings";
 
 interface BuildDisplayProps {
@@ -234,10 +235,13 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
     sectionIndex: number,
     previousStep: { current: BuildOrderStep | null }
   ) => (
-    <div key={sectionIndex} className="bg-background rounded-default shadow-default overflow-hidden overflow-x-auto">
+    <div
+      key={sectionIndex}
+      className={`${getAgeColorClass(section.title)} bg-background rounded-default shadow-default overflow-hidden overflow-x-auto`}
+    >
       <table className="w-full table-auto">
         <thead>
-          <tr className="bg-muted">
+          <tr className="bg-age">
             <th className="py-3 px-4 sm:px-6 sm:py-4 text-left text-sm font-semibold text-foreground rounded-tl-default">
               <div className="flex items-center space-x-2">
                 {section.isTransition ? (
@@ -369,7 +373,7 @@ export default function BuildDisplay({ build }: BuildDisplayProps) {
             )}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="bg-age/40">
           {section.steps.map((step, stepIndex) => {
             const currentVillagerCount = calculateVillagerCount(step);
             const resourceVisibility = getResourceVisibility(
