@@ -11,6 +11,7 @@ import DecisionHeader from "@/components/DecisionHeader";
 import ResourceIcon from "@/components/ResourceIcon";
 import { getAgeImagePath } from "@/lib/imageUtils";
 import { formatUptime } from "@/lib/uptime";
+import { getAgeColorClass } from "@/lib/ageColors";
 
 interface AlternativeCheckpointDisplayProps {
   alternatives: AlternativeCheckpointPath[];
@@ -178,14 +179,17 @@ export const BuildPhase = ({
     return <Image src={iconSrc} alt={type} width={24} height={24} />;
   };
 
+  const phaseTitle = getPhaseTitle(checkpoint.type, index);
   const totalVillagers = getTotalVillagerCount(checkpoint);
   const showVillagerCount =
     isAgeCheckpoint(checkpoint.type) && totalVillagers > 0;
 
   return (
-    <div className="bg-background rounded-default shadow-default overflow-hidden mb-4 sm:mb-6">
+    <div
+      className={`${getAgeColorClass(phaseTitle)} bg-background rounded-default shadow-default overflow-hidden mb-4 sm:mb-6`}
+    >
       {/* Phase Header */}
-      <div className="bg-muted px-4 py-3 sm:px-6 sm:py-4 flex justify-between items-center">
+      <div className="bg-age px-4 py-3 sm:px-6 sm:py-4 flex justify-between items-center">
         <div className="flex items-center space-x-2 min-w-0 flex-1">
           {checkpoint.type && (
             <div className="flex items-center space-x-1 sm:space-x-2 flex-shrink-0">
@@ -193,7 +197,7 @@ export const BuildPhase = ({
             </div>
           )}
           <h3 className="text-sm font-semibold text-foreground text-pretty truncate">
-            {getPhaseTitle(checkpoint.type, index)}
+            {phaseTitle}
             {checkpoint.uptime !== undefined && (
               <span className="text-xs sm:text-sm text-foreground/70 font-medium ml-2">
                 {formatUptime(checkpoint.uptime)}
@@ -209,7 +213,7 @@ export const BuildPhase = ({
       </div>
 
       {/* Phase Content */}
-      <div className="p-4 sm:p-6 empty:hidden">
+      <div className="bg-age/40 p-4 sm:p-6 empty:hidden">
         {/* Resources */}
         {shouldShowResources && (
           <div className="space-y-2 sm:space-y-3">
@@ -239,7 +243,7 @@ export const BuildPhase = ({
         {hasGenericNotes && (
           <div className={shouldShowResources ? "mt-4 sm:mt-6" : ""}>
             {shouldShowResources && (
-              <div className="w-full h-px bg-muted mb-3 sm:mb-4"></div>
+              <div className="w-full h-px bg-age mb-3 sm:mb-4"></div>
             )}
             <ul className="space-y-1 sm:space-y-2 list-disc list-inside">
               {checkpoint.genericNotes.map((note, noteIndex) => (

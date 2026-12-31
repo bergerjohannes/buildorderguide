@@ -38,7 +38,7 @@ export default function BuildStepRenderer({
 
   return (
     <tr
-      className={`transition-colors ${isHovered ? "bg-muted" : ""}`}
+      className={`transition-colors ${isHovered ? "bg-age" : ""}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >

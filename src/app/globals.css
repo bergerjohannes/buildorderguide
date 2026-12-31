@@ -8,6 +8,12 @@
   --cancel: #FB7185;
   --muted: #F7F8FE;
   --badge: var(--muted);
+  --age: var(--muted);
+  --age-dark: #F3EBC4;
+  --age-transition: #D0E0EA;
+  --age-feudal: #F3D1D2;
+  --age-castle: #E9D8FA;
+  --age-imperial: #FCD0B0;
   --elevation-default: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   --elevation-hover: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 }
@@ -21,6 +27,11 @@
     --primary: #7AC5CC;
     --muted: #1E293B;
     --badge: #0F172A;
+    --age-dark: #574B18;
+    --age-transition: #24435C;
+    --age-feudal: #56292F;
+    --age-castle: #412F66;
+    --age-imperial: #613A1C;
     --elevation-default: 0 0 0 1px rgb(241 245 249 / 0.08), 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
     --elevation-hover: 0 0 0 1px rgb(241 245 249 / 0.16), 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
   }
@@ -34,12 +45,34 @@
   --color-cancel: var(--cancel);
   --color-muted: var(--muted);
   --color-badge: var(--badge);
+  --color-age: var(--age);
   --color-interactive-hover: color-mix(in srgb, var(--muted) 90%, var(--foreground));
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --radius-default: 8px;
   --shadow-default: var(--elevation-default);
   --shadow-hover: var(--elevation-hover);
+}
+
+/* Each age section sets the color for the `bg-age` elements inside it. */
+.age-dark {
+  --age: var(--age-dark);
+}
+
+.age-transition {
+  --age: var(--age-transition);
+}
+
+.age-feudal {
+  --age: var(--age-feudal);
+}
+
+.age-castle {
+  --age: var(--age-castle);
+}
+
+.age-imperial {
+  --age: var(--age-imperial);
 }
 
 body {
