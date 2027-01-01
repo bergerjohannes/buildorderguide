@@ -24,7 +24,6 @@ import {
   getBuildingLabel,
   getTaskLabel,
   getTechnologyLabel,
-  isSameTechnology,
   getAgeLabel,
   getUnitLabel,
   getResourceLabel,
@@ -47,7 +46,6 @@ import {
   getTechRule,
   getUnitRule,
   isAvailable,
-  isCurrentTech,
   isFreeTech,
 } from "@/lib/gameRules";
 import {
@@ -1738,9 +1736,7 @@ const StepEditor = React.memo(function StepEditor({
                         ...RESEARCHABLE_TECHNOLOGIES.filter(
                           (value) =>
                             value === tech ||
-                            (!isSameTechnology(value, tech) &&
-                              isCurrentTech(value) &&
-                              isAvailable(getTechRule(value), civilization) &&
+                            (isAvailable(getTechRule(value), civilization) &&
                               !isFreeTech(value, civilization))
                         ).map((value) => ({
                           value,
@@ -1748,7 +1744,7 @@ const StepEditor = React.memo(function StepEditor({
                           disabled: techs.some(
                             (item, itemIndex) =>
                               itemIndex !== techIndex &&
-                              isSameTechnology(item, value)
+                              item === value
                           ),
                         })),
                       ]}

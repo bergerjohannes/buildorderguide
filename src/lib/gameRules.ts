@@ -22,22 +22,7 @@ type GameRules = Record<string, GameRule>;
 
 const BUILDING_RULES: GameRules = gameRules.buildings;
 const UNIT_RULES: GameRules = gameRules.units;
-// Some older builds use a different capitalization, e.g. "TwoManSaw"
-const TECH_RULES: GameRules = Object.fromEntries(
-  Object.entries(gameRules.technologies).map(([tech, rule]) => [
-    tech.toLowerCase(),
-    rule,
-  ])
-);
-
-// Older builds use these names, the game has other technologies for them now
-const RENAMED_TECHS: Record<string, string> = {
-  wargalley: "warships",
-  techwarhulk: "warships",
-  galleon: "heavywarships",
-  fastfireship: "heavywarships",
-  wingedhussar: "techwingedhussar",
-};
+const TECH_RULES: GameRules = gameRules.technologies;
 
 // Builds for a group of civs can use what any of these civs has
 export const CIV_GROUPS: Record<string, string[]> = {
@@ -88,18 +73,7 @@ export function getUnitRule(unit: string): GameRule | undefined {
 }
 
 export function getTechRule(tech: string): GameRule | undefined {
-  return TECH_RULES[getCurrentTech(tech)];
-}
-
-/** False for technologies that were renamed or removed from the game. */
-export function isCurrentTech(tech: string): boolean {
-  return tech.toLowerCase() in TECH_RULES;
-}
-
-/** The lowercase name of the technology in the current game. */
-export function getCurrentTech(tech: string): string {
-  const name = tech.toLowerCase();
-  return RENAMED_TECHS[name] ?? name;
+  return TECH_RULES[tech];
 }
 
 function isCivGroup(civilization = ""): boolean {

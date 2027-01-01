@@ -249,10 +249,6 @@
       "label": "Conscription"
     },
     {
-      "value": "spies",
-      "label": "Spies"
-    },
-    {
       "value": "coinage",
       "label": "Coinage"
     },
@@ -277,16 +273,8 @@
       "label": "Arson"
     },
     {
-      "value": "supplyLines",
-      "label": "Supply Lines"
-    },
-    {
       "value": "gambesons",
       "label": "Gambesons"
-    },
-    {
-      "value": "tracking",
-      "label": "Tracking"
     },
     {
       "value": "torsionEngines",
@@ -569,10 +557,6 @@
       "label": "Yeomen"
     },
     {
-      "value": "elDorado",
-      "label": "El Dorado"
-    },
-    {
       "value": "furorCeltica",
       "label": "Furor Celtica"
     },
@@ -705,16 +689,8 @@
       "label": "Transhumance"
     },
     {
-      "value": "cartography",
-      "label": "Cartography"
-    },
-    {
       "value": "arquebus",
       "label": "Arquebus"
-    },
-    {
-      "value": "carrack",
-      "label": "Carrack"
     },
     {
       "value": "royalHeirs",
@@ -769,10 +745,6 @@
       "label": "Elite Skirmisher"
     },
     {
-      "value": "warGalley",
-      "label": "War Galley"
-    },
-    {
       "value": "eliteOrganGun",
       "label": "Elite Organ Gun"
     },
@@ -813,10 +785,6 @@
       "label": "Elite Tiger Cavalry"
     },
     {
-      "value": "techDemolitionRaft",
-      "label": "Demolition Raft"
-    },
-    {
       "value": "eliteRattanArcher",
       "label": "Elite Rattan Archer"
     },
@@ -835,10 +803,6 @@
     {
       "value": "eliteKonnik",
       "label": "Elite Konnik"
-    },
-    {
-      "value": "galleon",
-      "label": "Galleon"
     },
     {
       "value": "eliteKeshik",
@@ -899,10 +863,6 @@
     {
       "value": "eliteChakramThrower",
       "label": "Elite Chakram Thrower"
-    },
-    {
-      "value": "fastFireShip",
-      "label": "Fast Fire Ship"
     },
     {
       "value": "siegeElephant",
@@ -1101,10 +1061,6 @@
       "label": "Elite Turtle Ship"
     },
     {
-      "value": "techDragonShip",
-      "label": "Dragon Ship"
-    },
-    {
       "value": "fortifiedWall",
       "label": "Fortified Wall"
     },
@@ -1219,10 +1175,6 @@
     {
       "value": "huaracas",
       "label": "Huaracas"
-    },
-    {
-      "value": "techWarHulk",
-      "label": "War Hulk"
     },
     {
       "value": "techDemolitionShip",
@@ -1591,6 +1543,10 @@
     {
       "value": "demolitionRaft",
       "label": "Demolition Raft"
+    },
+    {
+      "value": "demolitionShip",
+      "label": "Demolition Ship"
     },
     {
       "value": "rattanArcher",
@@ -2279,6 +2235,10 @@
     {
       "value": "warHulk",
       "label": "War Hulk"
+    },
+    {
+      "value": "carrack",
+      "label": "Carrack"
     },
     {
       "value": "catapultGalleon",

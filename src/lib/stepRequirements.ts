@@ -17,7 +17,6 @@ import {
   getAgeUpBuildings,
   getBuildingRule,
   getCivsToSwitchTo,
-  getCurrentTech,
   getRequiredAge,
   getRequiredBuildings,
   getRequiredTech,
@@ -381,7 +380,7 @@ function getRuleProblem(
   const buildings = getRequiredBuildings(rule, civilization).filter(
     (building) => {
       const buildingTech = rule.buildingTechs?.[building];
-      return !buildingTech || hasTech(buildingTech, progress);
+      return !buildingTech || progress.techs.includes(buildingTech);
     }
   );
   const hasRequiredBuilding =
@@ -392,7 +391,7 @@ function getRuleProblem(
   }
 
   const requiredTech = getRequiredTech(rule, civilization);
-  if (requiredTech && !hasTech(requiredTech, progress)) {
+  if (requiredTech && !progress.techs.includes(requiredTech)) {
     const techLabel = getTechnologyLabel(requiredTech);
     // Upgraded units and buildings share their name with the technology
     return techLabel === label
@@ -421,12 +420,6 @@ function hasDropOffBuilding(building: string, progress: Progress): boolean {
     (types) =>
       types.includes(building) &&
       types.some((type) => progress.buildings.includes(type))
-  );
-}
-
-function hasTech(tech: string, progress: Progress): boolean {
-  return progress.techs.some(
-    (item) => getCurrentTech(item) === getCurrentTech(tech)
   );
 }
 
