@@ -97,6 +97,7 @@ interface Timeline {
   townCenters: number[]; // When each Town Center is free again, in seconds
   freeVillagersAt: number[]; // When each unused free villager appears
   techsFinishedAt: Record<string, number>; // Uses lowercase names
+  townCenterResearch: TownCenterResearch[];
   currentTime: number; // When the steps so far are done, apart from research
   uptimes: Record<string, number>; // When each age is reached
 }
@@ -135,23 +136,62 @@ export function getUptimesByStep(
   civilization: string
 ): Map<BuildOrderStep, number> {
   const uptimesByStep = new Map<BuildOrderStep, number>();
-  let timeline = createTimeline(civilization);
-  let timelineAtSplit: Timeline | undefined;
 
-  for (const step of steps) {
-    if (step.type === "decision") {
-      timelineAtSplit ??= timeline;
-      timeline = timelineAtSplit;
-      continue;
-    }
-
-    timeline = applyStep(timeline, step);
-    if (step.type === "newAge" && timeline.uptimes[step.age] !== undefined) {
-      uptimesByStep.set(step, timeline.uptimes[step.age]);
+  for (const { step, after } of applySteps(steps, civilization)) {
+    if (step.type === "newAge" && after.uptimes[step.age] !== undefined) {
+      uptimesByStep.set(step, after.uptimes[step.age]);
     }
   }
 
   return uptimesByStep;
+}
+
+/** A technology or the advance to an age, which keeps a Town Center busy. */
+export interface TownCenterResearch {
+  name: string;
+  startedAt: number;
+  finishedAt: number;
+}
+
+export interface StepTime {
+  startedAt: number;
+  finishedAt: number;
+  townCenterResearch: TownCenterResearch[];
+}
+
+/**
+ * When each step starts and ends, in seconds. New villagers start when a Town
+ * Center is free, so research there leaves a gap before them.
+ */
+export function getTimesByStep(
+  steps: BuildOrderStep[],
+  civilization: string
+): Map<BuildOrderStep, StepTime> {
+  const timesByStep = new Map<BuildOrderStep, StepTime>();
+
+  for (const { step, before, after } of applySteps(steps, civilization)) {
+    const hasNewVillagers = after.villagers > before.villagers;
+    const startedAt = hasNewVillagers
+      ? Math.max(
+          before.currentTime,
+          before.townCenters[0],
+          before.bonus.firstVillagerDelay ?? 0
+        )
+      : before.currentTime;
+    timesByStep.set(step, {
+      startedAt,
+      finishedAt: Math.max(startedAt, after.currentTime),
+      townCenterResearch: after.townCenterResearch.slice(
+        before.townCenterResearch.length
+      ),
+    });
+  }
+
+  return timesByStep;
+}
+
+export function getStartingVillagers(civilization: string): number {
+  return createTimeline(civilization).villagers;
 }
 
 export function formatUptime(uptime: number): string {
@@ -172,9 +212,34 @@ function createTimeline(civilization: string): Timeline {
     townCenters: [0],
     freeVillagersAt: [],
     techsFinishedAt: {},
+    townCenterResearch: [],
     currentTime: 0,
     uptimes: {},
   };
+}
+
+// Every branch continues from the steps before the first decision
+function applySteps(
+  steps: BuildOrderStep[],
+  civilization: string
+): { step: BuildOrderStep; before: Timeline; after: Timeline }[] {
+  const appliedSteps = [];
+  let timeline = createTimeline(civilization);
+  let timelineAtSplit: Timeline | undefined;
+
+  for (const step of steps) {
+    if (step.type === "decision") {
+      timelineAtSplit ??= timeline;
+      timeline = timelineAtSplit;
+      continue;
+    }
+
+    const before = timeline;
+    timeline = applyStep(before, step);
+    appliedSteps.push({ step, before, after: timeline });
+  }
+
+  return appliedSteps;
 }
 
 function applyStep(timeline: Timeline, step: BuildOrderStep): Timeline {
@@ -293,6 +358,10 @@ function researchAtTownCenter(
     {
       ...timeline,
       townCenters: replaceTime(townCenters, townCenterIndex, finishedAt),
+      townCenterResearch: [
+        ...timeline.townCenterResearch,
+        { name: tech, startedAt, finishedAt },
+      ],
     },
     tech,
     finishedAt
@@ -345,6 +414,10 @@ function advanceToAge(timeline: Timeline, age: string): Timeline {
       ...newFreeVillagers,
     ]),
     townCenters: replaceTime(townCenters, 0, reachedAt),
+    townCenterResearch: [
+      ...timeline.townCenterResearch,
+      { name: age, startedAt: clickedAt, finishedAt: reachedAt },
+    ],
     uptimes: { ...timeline.uptimes, [age]: reachedAt },
   };
 }

@@ -249,10 +249,6 @@
       "label": "Conscription"
     },
     {
-      "value": "spies",
-      "label": "Spies"
-    },
-    {
       "value": "coinage",
       "label": "Coinage"
     },
@@ -277,16 +273,8 @@
       "label": "Arson"
     },
     {
-      "value": "supplyLines",
-      "label": "Supply Lines"
-    },
-    {
       "value": "gambesons",
       "label": "Gambesons"
-    },
-    {
-      "value": "tracking",
-      "label": "Tracking"
     },
     {
       "value": "torsionEngines",
@@ -703,10 +691,6 @@
     {
       "value": "transhumance",
       "label": "Transhumance"
-    },
-    {
-      "value": "cartography",
-      "label": "Cartography"
     },
     {
       "value": "arquebus",

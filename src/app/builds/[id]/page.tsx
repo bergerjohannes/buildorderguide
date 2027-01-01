@@ -346,8 +346,8 @@ export default function BuildDetailPage() {
   return (
     <div className="min-h-screen bg-background">
       <Navigation />
-      <main className="max-w-4xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 sm:px-0">
+      <main className="py-6">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <BuildHeader
             build={build}
             userRating={userRating}
@@ -356,9 +356,8 @@ export default function BuildDetailPage() {
             isFavorited={favorites.includes(build.id)}
             onToggleFavorite={handleToggleFavorite}
           />
-
-          <BuildView build={build} />
         </div>
+        <BuildView build={build} isFullWidth />
       </main>
 
       {isRatingModalOpen && (
