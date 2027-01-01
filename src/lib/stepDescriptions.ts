@@ -3,7 +3,6 @@
 import { BuildOrderStep, CollectGoldStep, LureStep } from "@/types/buildFormat";
 import {
   getTechnologyLabel,
-  getBuildingLabel,
   getUnitLabel,
   getAgeLabel,
 } from "@/lib/gameConstants";
@@ -12,6 +11,7 @@ import {
   createStepFromString,
   formatStepDescription,
 } from "@/lib/stepParser";
+import { formatBuilders, formatBuildings } from "@/lib/buildingText";
 import { pluralize } from "@/lib/pluralization";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
 import { FarmChanges } from "@/lib/stepCounts";
@@ -109,22 +109,11 @@ export function describeBuildStep(
     case "newVillagers": {
       let description = "";
       if (step.buildings && step.buildings.length > 0) {
-        const buildingText = step.buildings
-          .map((b) => {
-            const buildingName =
-              b.type === "archeryRange" ? "Range" : getBuildingLabel(b.type);
-            if (b.count > 1) {
-              return `${b.count} ${pluralize(buildingName, b.count)}`;
-            }
-            return buildingName;
-          })
-          .join(" + ");
-
         if (step.task.toLowerCase() === "build") {
-          description = `${step.count} Build${step.count > 1 ? "" : "s"} ${buildingText}`;
+          description = formatBuilders(step.count, step.buildings);
         } else {
           const taskName = convertTaskToReadableText(step.task);
-          description = `${buildingText} + ${step.count} on ${taskName}`;
+          description = `${formatBuildings(step.buildings)} + ${step.count} on ${taskName}`;
         }
       } else {
         const taskName = convertTaskToReadableText(step.task);
@@ -175,18 +164,9 @@ export function describeBuildStep(
       );
 
       if (buildings.length > 0) {
-        const buildingText = buildings
-          .map((b) => {
-            const buildingName =
-              b.type === "archeryRange" ? "Range" : getBuildingLabel(b.type);
-            if (b.count > 1) {
-              return `${b.count} ${pluralize(buildingName, b.count)}`;
-            }
-            return buildingName;
-          })
-          .join(" + ");
-
-        return prefixOptional(`${moveDescription} + ${buildingText}`);
+        return prefixOptional(
+          `${moveDescription} + ${formatBuildings(buildings)}`
+        );
       }
 
       return prefixOptional(moveDescription);
@@ -233,19 +213,8 @@ export function describeBuildStep(
         return "";
       }
       return prefixOptional(getAgeLabel(step.age));
-    case "build": {
-      const buildingText = step.buildings
-        .map((b) => {
-          const buildingName =
-            b.type === "archeryRange" ? "Range" : getBuildingLabel(b.type);
-          if (b.count > 1) {
-            return `${b.count} ${pluralize(buildingName, b.count)}`;
-          }
-          return buildingName;
-        })
-        .join(" + ");
-      return prefixOptional(buildingText);
-    }
+    case "build":
+      return prefixOptional(formatBuildings(step.buildings));
     case "custom":
       return prefixOptional(step.text || `Step ${index + 1}`);
     case "trade": {

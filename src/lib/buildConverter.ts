@@ -10,6 +10,7 @@ import {
   getTechnologyLabel,
   getUnitLabel,
 } from "@/lib/gameConstants";
+import { getWallText } from "@/lib/buildingText";
 import { getBuildingRule, isAvailable } from "@/lib/gameRules";
 import { convertTaskToReadableText } from "@/lib/stepParser";
 import { pluralize } from "@/lib/pluralization";
@@ -52,6 +53,7 @@ interface ListAction {
   count?: number; // Left out when the item is never counted, e.g. walls or technologies
   suffix?: string;
   isContinuous?: boolean;
+  isWall?: boolean; // Is already an action, e.g. "Wall Up"
 }
 
 interface NoteAction {
@@ -278,10 +280,9 @@ function extractBuildingsFromStep(
       }
 
       // Check if this is a wall type
+      const wallText = getWallText(building.type);
       const isWallType =
-        building.type === "wall" ||
-        building.type === "palisadeWall" ||
-        building.type === "stoneWall" ||
+        wallText !== undefined ||
         building.type === "fortifiedWall" ||
         building.type === "greatWall" ||
         building.type === "gate";
@@ -294,7 +295,8 @@ function extractBuildingsFromStep(
       actions.push({
         stepIndex,
         type: "building",
-        name: formatBuildingName(building.type),
+        name: wallText ?? formatBuildingName(building.type),
+        isWall: wallText !== undefined,
         count: isWallType ? undefined : building.count || 1,
         suffix: isBarracksBeforeMill
           ? ` before ${getBuildingLabel(getMillType(civilization))}`
@@ -458,9 +460,6 @@ function formatBuildingName(buildingType: string): string {
     krepost: "Krepost",
     harbor: "Harbor",
     pasture: "Pasture",
-    wall: "Wall",
-    palisadeWall: "Palisade Wall",
-    stoneWall: "Stone Wall",
     fortifiedWall: "Fortified Wall",
     greatWall: "Great Wall",
     gate: "Gate",
@@ -495,6 +494,17 @@ function formatActionList(actions: ListAction[]): string {
     .join(" + ");
 }
 
+function formatBuildingActions(actions: ListAction[]): string {
+  const walls = actions.filter((action) => action.isWall);
+  const buildings = actions.filter((action) => !action.isWall);
+  if (buildings.length === 0) return formatActionList(walls);
+
+  const buildingText = `Build ${formatActionList(buildings)}`;
+  return walls.length > 0
+    ? `${buildingText} + ${formatActionList(walls)}`
+    : buildingText;
+}
+
 function formatUnits(actions: ListAction[]): string {
   // Units keep their order, so only neighbors of the same kind are listed together
   const groups: ListAction[][] = [];
@@ -523,7 +533,7 @@ function formatActions(actions: ChronologicalAction[]): string {
 
   switch (actions[0].type) {
     case "building":
-      return `Build ${formatActionList(listActions)}`;
+      return formatBuildingActions(listActions);
     case "research":
       return `Research ${formatActionList(listActions)}`;
     case "unit":
