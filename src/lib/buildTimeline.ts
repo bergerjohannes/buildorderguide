@@ -14,6 +14,7 @@ import { StepTime, TownCenterResearch } from "@/lib/uptime";
 // The timeline is a grid. Five cells are the 25 seconds of training a villager.
 const CELL_SECONDS = 5;
 const MIN_BLOCK_CELLS = 5;
+const MIN_OPTIONAL_BLOCK_CELLS = 6; // Enough room for its caption
 const MIN_SECTION_CELLS = 12; // Enough room for the icons of the age
 
 /** New villagers. Training the first ones can start later than the block. */
@@ -63,12 +64,19 @@ export interface Timeline {
   endTime: number; // In seconds
 }
 
+/** An advance that is still running when the build splits into alternatives. */
+export interface OngoingAdvance extends TownCenterResearch {
+  step: BuildOrderStep;
+}
+
 interface TimelineSettings {
   sections: AgeSection[];
   timesByStep: Map<BuildOrderStep, StepTime>;
   farmChangesByStep: Map<BuildOrderStep, FarmChanges>;
   startingVillagers: number;
   startTime: number;
+  splitTime?: number; // Cuts off an advance that the alternatives continue
+  ongoingAdvance?: OngoingAdvance; // Continued from the shared steps
 }
 
 /**
@@ -81,11 +89,14 @@ export function createTimeline({
   farmChangesByStep,
   startingVillagers,
   startTime,
+  splitTime = Infinity,
+  ongoingAdvance,
 }: TimelineSettings): Timeline {
   const steps = sections.flatMap((section) => section.steps);
   const blocks: TownCenterBlock[] = [];
   const drafts: EventDraft[] = [];
   const sectionCells: number[] = [0];
+  const activities = getTownCenterActivities(steps, timesByStep);
   const scale = createTimeScale(startTime);
 
   function addStep(
@@ -128,8 +139,11 @@ export function createTimeline({
     if (lastBlock && lastBlock.startCell + lastBlock.cells === timeCell) {
       lastBlock.cells = endCell - lastBlock.startCell;
     }
-    for (const draft of sectionDrafts) {
-      if (draft.startCell === timeCell) draft.startCell = endCell;
+    // Without a known duration, events stay at the start of the age
+    if (timeCell > sectionCell) {
+      for (const draft of sectionDrafts) {
+        if (draft.startCell === timeCell) draft.startCell = endCell;
+      }
     }
     return endCell;
   }
@@ -148,7 +162,11 @@ export function createTimeline({
     // The first villagers don't wait for the Town Center
     const startedAt = trainedCount < count ? scale.endTime : time.startedAt;
     const trainingCell = scale.getCell(Math.max(time.startedAt, scale.endTime));
-    const block = scale.addBlock(startedAt, time.finishedAt);
+    const block = scale.addBlock(
+      startedAt,
+      time.finishedAt,
+      step.optional ? MIN_OPTIONAL_BLOCK_CELLS : MIN_BLOCK_CELLS
+    );
 
     blocks.push({
       type: "villagers",
@@ -164,24 +182,32 @@ export function createTimeline({
   }
 
   function addResearch(step: BuildOrderStep, research: TownCenterResearch) {
+    const finishedAt =
+      step.type === "ageUp"
+        ? Math.min(research.finishedAt, splitTime)
+        : research.finishedAt;
     blocks.push({
       type: "research",
       step,
       name: research.name,
-      ...scale.addBlock(research.startedAt, research.finishedAt),
+      ...scale.addBlock(research.startedAt, finishedAt),
     });
   }
 
-  // With several Town Centers, others keep training villagers meanwhile
-  function isTownCenterBlocked(
-    step: BuildOrderStep,
-    { finishedAt }: TownCenterResearch
-  ): boolean {
-    const nextVillagers = steps
-      .slice(steps.indexOf(step) + 1)
-      .find((nextStep) => getNewVillagers(nextStep));
-    const nextTime = nextVillagers && timesByStep.get(nextVillagers);
-    return !nextTime || nextTime.startedAt >= finishedAt - 1;
+  // With several Town Centers, others can train villagers or research meanwhile
+  function isTownCenterBlocked(research: TownCenterResearch): boolean {
+    if (research.startedAt < scale.endTime - 1) return false;
+
+    return activities
+      .slice(activities.indexOf(research) + 1)
+      .every(({ startedAt }) => startedAt >= research.finishedAt - 1);
+  }
+
+  if (ongoingAdvance) {
+    const remainingAdvance = { ...ongoingAdvance, startedAt: startTime };
+    if (isTownCenterBlocked(remainingAdvance)) {
+      addResearch(ongoingAdvance.step, remainingAdvance);
+    }
   }
 
   sections.forEach((section, sectionIndex) => {
@@ -208,9 +234,8 @@ export function createTimeline({
       }
 
       const cell = Math.max(scale.getCell(time.startedAt), firstCell);
-      const blockingResearch = time.townCenterResearch.filter((research) =>
-        isTownCenterBlocked(step, research)
-      );
+      const blockingResearch =
+        time.townCenterResearch.filter(isTownCenterBlocked);
       const blockingNames = blockingResearch.map(({ name }) => name);
 
       if (step.type === "research") {
@@ -224,16 +249,19 @@ export function createTimeline({
       blockingResearch.forEach((research) => addResearch(step, research));
     }
 
-    // An advance ends when the next age is reached
-    if (section.nextUptime !== undefined) {
-      nextSectionCell = endSection(sectionIndex, section.nextUptime);
+    // An advance ends when the next age is reached, if that time is known
+    if (section.isTransition && sectionIndex < sections.length - 1) {
+      nextSectionCell = endSection(
+        sectionIndex,
+        section.nextUptime ?? scale.endTime
+      );
     }
     sectionCells.push(nextSectionCell ?? scale.getCell(scale.endTime));
   });
 
   const endCell = Math.max(
     scale.getCell(scale.endTime),
-    sectionCells[sections.length - 1] + MIN_SECTION_CELLS
+    (sectionCells[sections.length - 1] ?? 0) + MIN_SECTION_CELLS
   );
   const { events, cells, rows } = placeEvents(
     drafts,
@@ -267,6 +295,18 @@ export function createTimeline({
   };
 }
 
+/** Everything that keeps a Town Center busy, in the order of the steps. */
+function getTownCenterActivities(
+  steps: BuildOrderStep[],
+  timesByStep: Map<BuildOrderStep, StepTime>
+): { startedAt: number }[] {
+  return steps.flatMap((step): { startedAt: number }[] => {
+    const time = timesByStep.get(step);
+    if (!time) return [];
+    return getNewVillagers(step) ? [time] : time.townCenterResearch;
+  });
+}
+
 function getOpenEnd(
   blocks: TownCenterBlock[],
   steps: BuildOrderStep[],
@@ -279,6 +319,8 @@ function getOpenEnd(
 
   const lastVillagers = blocks.findLast((block) => block.type === "villagers");
   const lastVillager = lastVillagers?.lastVillager ?? countVillagers(lastStep);
+  // Some builds only describe their steps in text, without villagers
+  if (lastVillager === 0) return undefined;
   return { startCell, firstVillager: lastVillager + 1 };
 }
 
@@ -304,9 +346,13 @@ function createTimeScale(startTime: number) {
     }
   }
 
-  function addBlock(startedAt: number, finishedAt: number) {
+  function addBlock(
+    startedAt: number,
+    finishedAt: number,
+    minCells = MIN_BLOCK_CELLS
+  ) {
     const startCell = getCell(Math.max(startedAt, endTime));
-    extendTo(finishedAt, startCell + MIN_BLOCK_CELLS);
+    extendTo(finishedAt, startCell + minCells);
     return { startCell, cells: getCell(endTime) - startCell };
   }
 

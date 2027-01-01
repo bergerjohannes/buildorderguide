@@ -14,6 +14,7 @@ import {
 import {
   countVillagers,
   createTimeline,
+  OngoingAdvance,
   OpenEnd,
   ResearchBlock,
   Timeline,
@@ -50,6 +51,7 @@ import {
   getStartingVillagers,
   getTimesByStep,
   getUptimesByStep,
+  StepTime,
 } from "@/lib/uptime";
 import { Build } from "@/types/build";
 import { BuildOrderStep, Building } from "@/types/buildFormat";
@@ -95,23 +97,40 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
     ? groupStepsByAlternatives(steps, uptimesByStep)
     : [{ sections: groupStepsByAge(steps, uptimesByStep) }];
   const sharedPath = paths.find((path) => path.decisionText === undefined);
-  const sharedTimeline = sharedPath && createPathTimeline(sharedPath, 0);
+  const sharedSteps = getSharedSteps(steps);
+  const ongoingAdvance = getOngoingAdvance(sharedSteps, timesByStep);
+  const sharedTimeline =
+    sharedPath &&
+    createPathTimeline(sharedPath, {
+      startTime: 0,
+      splitTime: ongoingAdvance?.startedAt,
+    });
   const timelines = paths.map((path) =>
     path === sharedPath && sharedTimeline
       ? sharedTimeline
-      : createPathTimeline(path, sharedTimeline?.endTime ?? 0)
+      : createPathTimeline(path, {
+          startTime: sharedTimeline?.endTime ?? 0,
+          ongoingAdvance,
+        })
   );
   // Centers the widest path. The others start at the same position.
   const maxWidth = Math.max(...timelines.map(({ cells }) => cells)) * CELL_WIDTH;
   const marginLeft = `max(0px, (100% - ${maxWidth}px) / 2 - var(--side-space))`;
 
-  function createPathTimeline({ sections }: AlternativePath, startTime: number) {
+  function createPathTimeline(
+    { sections }: AlternativePath,
+    settings: {
+      startTime: number;
+      splitTime?: number;
+      ongoingAdvance?: OngoingAdvance;
+    }
+  ) {
     return createTimeline({
       sections,
       timesByStep,
       farmChangesByStep: data.farmChangesByStep,
       startingVillagers,
-      startTime,
+      ...settings,
     });
   }
 
@@ -171,7 +190,7 @@ function TimelineStrip({
           style={{
             marginLeft,
             gridTemplateColumns: `repeat(${timeline.cells}, ${CELL_WIDTH}px)`,
-            gridTemplateRows: `${GRID_ROWS} repeat(${timeline.rows}, ${ROW_HEIGHT}px) ${BOTTOM_ROW}`,
+            gridTemplateRows: getGridRows(timeline.rows),
           }}
         >
           {timeline.sections.map((timelineSection, index) => (
@@ -714,6 +733,33 @@ function Count({
       {children}
     </span>
   );
+}
+
+// Rows grow if a text needs more lines than expected, so nothing overlaps
+function getGridRows(eventRows: number): string {
+  if (eventRows === 0) return `${GRID_ROWS} ${BOTTOM_ROW}`;
+  return `${GRID_ROWS} repeat(${eventRows}, minmax(${ROW_HEIGHT}px, auto)) ${BOTTOM_ROW}`;
+}
+
+/** The steps before the first decision. Without decisions, nothing is shared. */
+function getSharedSteps(steps: BuildOrderStep[]): BuildOrderStep[] {
+  const decisionIndex = steps.findIndex((step) => step.type === "decision");
+  return steps.slice(0, Math.max(decisionIndex, 0));
+}
+
+/** The remaining advance, if the next age is not reached before the decision. */
+function getOngoingAdvance(
+  sharedSteps: BuildOrderStep[],
+  timesByStep: Map<BuildOrderStep, StepTime>
+): OngoingAdvance | undefined {
+  const lastStep = sharedSteps.at(-1);
+  const splitTime = lastStep && timesByStep.get(lastStep)?.finishedAt;
+  const step = sharedSteps.findLast(({ type }) => type === "ageUp");
+  const advance = step && timesByStep.get(step)?.townCenterResearch[0];
+  if (!advance || splitTime === undefined || advance.finishedAt <= splitTime) {
+    return undefined;
+  }
+  return { ...advance, step, startedAt: splitTime };
 }
 
 function describeStep(step: BuildOrderStep, data: TimelineData): string {

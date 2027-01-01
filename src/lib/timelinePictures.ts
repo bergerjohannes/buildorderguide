@@ -1,5 +1,6 @@
 import timelinePictures from "@/data/timelinePictures.json";
 import uniqueTechnologies from "@/data/uniqueTechnologies.json";
+import { isSameTechnology } from "@/lib/gameConstants";
 import { getResourceImagePath } from "@/lib/imageUtils";
 import { normalizeTaskIdentifier, taskToResource } from "@/lib/taskUtils";
 
@@ -16,13 +17,17 @@ export function getTimelinePicture(
 
 /** The game has one picture for all unique technologies of an age. */
 export function getTechnologyPicture(technology: string): string | undefined {
-  if (uniqueTechnologies.castleAge.includes(technology)) {
+  const isTechnology = (name: string) => isSameTechnology(name, technology);
+
+  if (uniqueTechnologies.castleAge.some(isTechnology)) {
     return "/images/Timeline/technologies/uniqueTechCastleAge.webp";
   }
-  if (uniqueTechnologies.imperialAge.includes(technology)) {
+  if (uniqueTechnologies.imperialAge.some(isTechnology)) {
     return "/images/Timeline/technologies/uniqueTechImperialAge.webp";
   }
-  return getTimelinePicture("technologies", technology);
+  // Some builds use other capitalizations than the files
+  const pictureName = timelinePictures.technologies.find(isTechnology);
+  return pictureName && getTimelinePicture("technologies", pictureName);
 }
 
 export function getTaskPicture(task: string): string | undefined {
