@@ -3,6 +3,7 @@
 import React from "react";
 import EmptyState from "@/components/EmptyState";
 import BuildDisplay from "@/components/BuildDisplay";
+import BuildTimeline from "@/components/BuildTimeline";
 import AlternativeCheckpointDisplay, {
   BuildPhase,
 } from "@/components/AlternativeCheckpointDisplay";
@@ -19,7 +20,13 @@ import { validateBuildOrder } from "@/lib/buildValidation";
 import { recalculateStepResources } from "@/lib/stepResources";
 import ValidationWarnings from "@/components/ValidationWarnings";
 
-type ViewMode = "steps" | "checkpoints";
+type ViewMode = "steps" | "checkpoints" | "timeline";
+
+const VIEW_MODES: { value: ViewMode; label: string }[] = [
+  { value: "steps", label: "Steps" },
+  { value: "checkpoints", label: "Checkpoints" },
+  { value: "timeline", label: "Timeline" },
+];
 
 interface BuildViewProps {
   build: Build | null | undefined;
@@ -28,6 +35,7 @@ interface BuildViewProps {
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
   showToggle?: boolean;
+  isFullWidth?: boolean; // Lets the timeline use the whole window
 }
 
 const ViewToggle = ({
@@ -44,26 +52,19 @@ const ViewToggle = ({
   return (
     <div className="flex justify-center mb-6">
       <div className="bg-muted rounded-default p-1 inline-flex shadow-default">
-        <button
-          onClick={() => onToggle("steps")}
-          className={`px-4 py-2 rounded-default text-sm font-medium transition-all ${
-            viewMode === "steps"
-              ? "bg-background text-foreground shadow-default dark:bg-interactive-hover"
-              : "text-foreground/70 hover:text-foreground dark:bg-muted dark:hover:bg-interactive-hover"
-          }`}
-        >
-          Steps
-        </button>
-        <button
-          onClick={() => onToggle("checkpoints")}
-          className={`px-4 py-2 rounded-default text-sm font-medium transition-all ${
-            viewMode === "checkpoints"
-              ? "bg-background text-foreground shadow-default dark:bg-interactive-hover"
-              : "text-foreground/70 hover:text-foreground dark:bg-muted dark:hover:bg-interactive-hover"
-          }`}
-        >
-          Checkpoints
-        </button>
+        {VIEW_MODES.map(({ value, label }) => (
+          <button
+            key={value}
+            onClick={() => onToggle(value)}
+            className={`px-4 py-2 rounded-default text-sm font-medium transition-all ${
+              viewMode === value
+                ? "bg-background text-foreground shadow-default dark:bg-interactive-hover"
+                : "text-foreground/70 hover:text-foreground dark:bg-muted dark:hover:bg-interactive-hover"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -76,6 +77,7 @@ export default function BuildView({
   viewMode: controlledViewMode,
   onViewModeChange,
   showToggle,
+  isFullWidth = false,
 }: BuildViewProps) {
   const normalizedSteps = React.useMemo(
     () => (build?.build ? recalculateStepResources(build.build) : []),
@@ -207,13 +209,24 @@ export default function BuildView({
     if (stepCount === 0) {
       return <EmptyState text="No build steps defined for this build." />;
     }
-    return <BuildDisplay build={normalizedBuild} />;
-  }, [normalizedBuild, supportsNewFormat, stepCount]);
+    // The steps view lists the validation errors instead of the build
+    return viewMode === "timeline" && !hasValidationErrors ? (
+      <BuildTimeline build={normalizedBuild} />
+    ) : (
+      <BuildDisplay build={normalizedBuild} />
+    );
+  }, [
+    normalizedBuild,
+    supportsNewFormat,
+    stepCount,
+    viewMode,
+    hasValidationErrors,
+  ]);
 
-  // The steps view lists the validation errors instead of the build
-  const isStepsView =
-    supportsNewFormat && (viewMode === "steps" || hasValidationErrors);
-  const content = isStepsView ? stepsContent : checkpointsContent;
+  const isCheckpointsView =
+    !supportsNewFormat || (viewMode === "checkpoints" && !hasValidationErrors);
+  const content = isCheckpointsView ? checkpointsContent : stepsContent;
+  const isTimelineView = viewMode === "timeline" && !hasValidationErrors;
 
   return (
     <div className={className}>
@@ -222,7 +235,11 @@ export default function BuildView({
         onToggle={handleToggle}
         showToggle={showViewToggle}
       />
-      {content}
+      {isFullWidth && !isTimelineView ? (
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">{content}</div>
+      ) : (
+        content
+      )}
     </div>
   );
 }

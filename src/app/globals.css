@@ -42,6 +42,7 @@
   --color-muted: var(--muted);
   --color-badge: var(--badge);
   --color-age: var(--age);
+  --color-resource: var(--resource);
   --color-interactive-hover: color-mix(in srgb, var(--muted) 90%, var(--foreground));
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -69,6 +70,31 @@
 
 .age-imperial {
   --age: var(--age-imperial);
+}
+
+/* Each timeline block sets the color for its `resource` classes. */
+.resource-food {
+  --resource: #e2735a;
+}
+
+.resource-wood {
+  --resource: #a9733c;
+}
+
+.resource-gold {
+  --resource: #f0b400;
+}
+
+.resource-stone {
+  --resource: #78716c;
+}
+
+.resource-build {
+  --resource: var(--primary);
+}
+
+.resource-none {
+  --resource: #8c9bb1;
 }
 
 body {
@@ -119,4 +145,19 @@ input[type="number"].no-spinner::-webkit-inner-spin-button {
 
 input[type="number"].no-spinner {
   -moz-appearance: textfield;
+}
+
+/* Fades to the right, fast at first and then slowly, so no edge is visible. */
+@utility mask-fade-out {
+  mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / 1),
+    rgb(0 0 0 / 0.72) 15%,
+    rgb(0 0 0 / 0.49) 30%,
+    rgb(0 0 0 / 0.3) 45%,
+    rgb(0 0 0 / 0.16) 60%,
+    rgb(0 0 0 / 0.06) 75%,
+    rgb(0 0 0 / 0.02) 88%,
+    transparent
+  );
 }

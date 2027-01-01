@@ -7,6 +7,7 @@ import {
   Checkpoint,
   VillagerDistribution,
 } from "@/types/build";
+import Arrow from "@/components/Arrow";
 import DecisionHeader from "@/components/DecisionHeader";
 import ResourceIcon from "@/components/ResourceIcon";
 import { getAgeImagePath } from "@/lib/imageUtils";
@@ -167,7 +168,7 @@ export const BuildPhase = ({
       return (
         <div className="flex items-center space-x-1">
           <Image src={startIconSrc} alt={startAge} width={24} height={24} />
-          <div className="text-foreground text-sm font-bold">→</div>
+          <Arrow />
           <Image src={endIconSrc} alt={endAge} width={24} height={24} />
         </div>
       );
