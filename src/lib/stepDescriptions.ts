@@ -6,11 +6,7 @@ import {
   getUnitLabel,
   getAgeLabel,
 } from "@/lib/gameConstants";
-import {
-  convertTaskToReadableText,
-  createStepFromString,
-  formatStepDescription,
-} from "@/lib/stepParser";
+import { convertTaskToReadableText } from "@/lib/stepParser";
 import { formatBuilders, formatBuildings } from "@/lib/buildingText";
 import { pluralize } from "@/lib/pluralization";
 import { SINGLE_UNIT_ONLY_UNITS } from "@/lib/specialUnits";
@@ -253,22 +249,6 @@ export function describeBuildStep(
         return prefixOptional(convertTaskToReadableText(taskString));
       }
 
-      const resources =
-        (unknownStep.resources as {
-          food: number;
-          wood: number;
-          gold: number;
-          stone: number;
-          build: number;
-        }) || { food: 0, wood: 0, gold: 0, stone: 0, build: 0 };
-
-        if (unknownStep.type && typeof unknownStep.type === "string") {
-          const stepType = unknownStep.type;
-          const parsedStep = createStepFromString(stepType, resources);
-          const description = formatStepDescription(parsedStep);
-          if (description) return prefixOptional(description);
-        }
-
       for (const key in unknownStep) {
         const value = unknownStep[key];
         if (
@@ -281,10 +261,6 @@ export function describeBuildStep(
           if (directConversion && directConversion !== value) {
             return prefixOptional(directConversion);
           }
-
-          const parsedStep = createStepFromString(value, resources);
-          const description = formatStepDescription(parsedStep);
-          if (description) return prefixOptional(description);
         }
       }
 

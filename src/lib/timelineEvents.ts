@@ -1,7 +1,6 @@
 import { BuildOrderStep, Building } from "@/types/buildFormat";
 import { FarmChanges, isFarm } from "@/lib/stepCounts";
 import {
-  getBuildingPicture,
   getTaskPicture,
   getTechnologyPicture,
   getTimelinePicture,
@@ -84,7 +83,10 @@ export function createMomentItems(
   const buildings = getBuildings(step).map((building) => ({
     building,
     captions: optionalCaptions,
-    cells: getPictureCells(getBuildingPicture(building.type), building.count),
+    cells: getPictureCells(
+      getTimelinePicture("buildings", building.type),
+      building.count
+    ),
   }));
   const techs = step.type === "research" ? step.tech : [];
   const techItems = (techs ?? []).map((tech) => ({

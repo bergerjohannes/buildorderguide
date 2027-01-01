@@ -43,7 +43,6 @@ import {
   UnlimitedUnit,
 } from "@/lib/timelineEvents";
 import {
-  getBuildingPicture,
   getTaskPicture,
   getTechnologyPicture,
   getTimelinePicture,
@@ -682,7 +681,7 @@ function ItemPicture({
 function BuildingPicture({ building }: { building: Building }) {
   return (
     <Picture
-      src={getBuildingPicture(building.type)}
+      src={getTimelinePicture("buildings", building.type)}
       name={getBuildingLabel(building.type)}
       sizeClass="size-11"
       className="rounded-default bg-slate-200 p-1.25 dark:bg-slate-600"

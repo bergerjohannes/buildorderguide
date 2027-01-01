@@ -4,7 +4,6 @@ import { pluralize } from "@/lib/pluralization";
 
 // Walls are an action, so they have no count
 const WALL_TEXTS: Record<string, string> = {
-  wall: "Wall Up",
   palisadeWall: "Wall Up",
   stoneWall: "Wall Up with Stone",
 };
