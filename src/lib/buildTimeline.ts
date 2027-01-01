@@ -242,6 +242,15 @@ export function createTimeline({
     addResearch(remainingAdvance.step, remainingAdvance);
   }
 
+  // A stretched age has several cells for the same time, its uptime is the first
+  function getMinuteCell(minute: number): number {
+    const time = minute * 60;
+    const sectionIndex = sections.findIndex(
+      ({ uptime }) => uptime !== undefined && Math.abs(uptime - time) < 1
+    );
+    return sectionCells[sectionIndex] ?? scale.getCell(time);
+  }
+
   // Research that has to wait until the next age is reached
   let lateResearch: { step: BuildOrderStep; research: TownCenterResearch }[] = [];
 
@@ -341,7 +350,7 @@ export function createTimeline({
       Math.max(scale.endTime, lastEventTime)
     ).map((minute) => ({
       minute,
-      cell: scale.getCell(minute * 60),
+      cell: getMinuteCell(minute),
     })),
     cells,
     rows,
