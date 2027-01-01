@@ -100,11 +100,14 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
     : [{ sections: groupStepsByAge(steps, uptimesByStep) }];
   const sharedPath = paths.find((path) => path.decisionText === undefined);
   const sharedSteps = getSharedSteps(steps);
+  const lastSharedStep = sharedSteps.at(-1);
+  const splitTime =
+    (lastSharedStep && timesByStep.get(lastSharedStep)?.finishedAt) ?? 0;
   const hasBranchSections = paths.some(
     (path) => path !== sharedPath && path.sections.length > 0
   );
   const ongoingAdvance = hasBranchSections
-    ? getOngoingAdvance(sharedSteps, timesByStep)
+    ? getOngoingAdvance(sharedSteps, timesByStep, splitTime)
     : undefined;
   const sharedTimeline =
     sharedPath &&
@@ -116,7 +119,7 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
     path === sharedPath && sharedTimeline
       ? sharedTimeline
       : createPathTimeline(path, {
-          startTime: sharedTimeline?.endTime ?? 0,
+          startTime: Math.max(splitTime, sharedTimeline?.endTime ?? 0),
           ongoingAdvance,
         })
   );
@@ -758,15 +761,12 @@ function getSharedSteps(steps: BuildOrderStep[]): BuildOrderStep[] {
 /** The remaining advance, if the next age is not reached before the decision. */
 function getOngoingAdvance(
   sharedSteps: BuildOrderStep[],
-  timesByStep: Map<BuildOrderStep, StepTime>
+  timesByStep: Map<BuildOrderStep, StepTime>,
+  splitTime: number
 ): OngoingAdvance | undefined {
-  const lastStep = sharedSteps.at(-1);
-  const splitTime = lastStep && timesByStep.get(lastStep)?.finishedAt;
   const step = sharedSteps.findLast(({ type }) => type === "ageUp");
   const advance = step && timesByStep.get(step)?.townCenterResearch[0];
-  if (!advance || splitTime === undefined || advance.finishedAt <= splitTime) {
-    return undefined;
-  }
+  if (!advance || advance.finishedAt <= splitTime) return undefined;
   return { ...advance, step, startedAt: splitTime };
 }
 

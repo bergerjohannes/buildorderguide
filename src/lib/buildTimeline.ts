@@ -242,9 +242,19 @@ export function createTimeline({
     addResearch(remainingAdvance.step, remainingAdvance);
   }
 
+  // Research that has to wait until the next age is reached
+  let lateResearch: { step: BuildOrderStep; research: TownCenterResearch }[] = [];
+
   sections.forEach((section, sectionIndex) => {
     const sectionCell = sectionCells[sectionIndex];
+    const isLastSection = sectionIndex === sections.length - 1;
+    const sectionEndTime = isLastSection
+      ? Infinity
+      : section.nextUptime ?? Infinity;
     let nextSectionCell: number | undefined;
+
+    lateResearch.forEach(({ step, research }) => addResearch(step, research));
+    lateResearch = [];
 
     for (const step of section.steps) {
       const time = timesByStep.get(step);
@@ -280,12 +290,17 @@ export function createTimeline({
       }
 
       for (const research of time.townCenterResearch) {
-        if (!isParallel(research)) addResearch(step, research);
+        if (isParallel(research)) continue;
+        if (research.startedAt >= sectionEndTime) {
+          lateResearch.push({ step, research });
+        } else {
+          addResearch(step, research);
+        }
       }
     }
 
     // An advance ends when the next age is reached, if that time is known
-    if (section.isTransition && sectionIndex < sections.length - 1) {
+    if (section.isTransition && !isLastSection) {
       nextSectionCell = endSection(
         sectionIndex,
         section.nextUptime ?? scale.endTime
