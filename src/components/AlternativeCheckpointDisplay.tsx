@@ -39,8 +39,8 @@ const ResourceItem = ({
       </div>
       {difference !== undefined && difference !== 0 && (
         <span
-          className={`text-xs font-medium ${
-            difference > 0 ? "text-foreground" : "text-cancel"
+          className={`text-xs font-bold ${
+            difference > 0 ? "text-foreground" : "text-rose-700 dark:text-cancel"
           }`}
         >
           {difference > 0 ? "+" : ""}
