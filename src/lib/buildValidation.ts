@@ -83,9 +83,9 @@ export function validateBuildOrder(steps: BuildOrderStep[]): StepProblem[] {
 
       // Technologies that are not selected yet are empty
       for (const tech of step.tech?.filter(Boolean) ?? []) {
-        const firstIndex = researchedTechs.get(tech.toLowerCase());
+        const firstIndex = researchedTechs.get(tech);
         if (firstIndex === undefined) {
-          researchedTechs.set(tech.toLowerCase(), index);
+          researchedTechs.set(tech, index);
         } else {
           addProblem(
             index,
