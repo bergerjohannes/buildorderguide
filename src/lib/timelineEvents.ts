@@ -70,7 +70,6 @@ export type EventDraft = { startCell: number; sectionIndex: number } & (
 
 export function createMomentItems(
   step: BuildOrderStep,
-  techs: string[],
   farmChanges?: FarmChanges
 ): MomentItem[] {
   const text = getText(step);
@@ -80,7 +79,8 @@ export function createMomentItems(
     captions: optionalCaptions,
     cells: getPictureCells("buildings", building.type, building.count),
   }));
-  const techItems = techs.map((tech) => ({
+  const techs = step.type === "research" ? step.tech : [];
+  const techItems = (techs ?? []).map((tech) => ({
     tech,
     captions: optionalCaptions,
     cells: getTechnologyPicture(tech) ? 7 : 12,

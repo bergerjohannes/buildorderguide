@@ -97,20 +97,22 @@ export function createTimeline({
   const drafts: EventDraft[] = [];
   const sectionCells: number[] = [0];
   const activities = getTownCenterActivities(steps, timesByStep);
+  // Research next to other Town Center work, which starts at its own time
+  let parallelResearch: { step: BuildOrderStep; startedAt: number }[] = [];
+  let lastEventTime = startTime;
   const scale = createTimeScale(startTime);
 
   function addStep(
     step: BuildOrderStep,
     startCell: number,
-    sectionIndex: number,
-    techs: string[] = []
+    sectionIndex: number
   ) {
     if (isUnlimitedUnit(step)) {
       drafts.push({ type: "unlimitedUnit", step, startCell, sectionIndex });
       return;
     }
 
-    const items = createMomentItems(step, techs, farmChangesByStep.get(step));
+    const items = createMomentItems(step, farmChangesByStep.get(step));
     const moment = drafts.find(
       (draft) =>
         draft.type === "moment" &&
@@ -124,8 +126,22 @@ export function createTimeline({
     }
   }
 
+  /** Places it in the age in which it starts, which can be a later one. */
+  function addParallelResearch(sectionIndex: number, sectionEndTime: number) {
+    const isInSection = ({ startedAt }: { startedAt: number }) =>
+      startedAt <= sectionEndTime;
+
+    for (const { step, startedAt } of parallelResearch.filter(isInSection)) {
+      const cell = Math.max(scale.getCell(startedAt), sectionCells[sectionIndex]);
+      addStep(step, cell, sectionIndex);
+      lastEventTime = Math.max(lastEventTime, startedAt);
+    }
+    parallelResearch = parallelResearch.filter((item) => !isInSection(item));
+  }
+
   /** Stretches an age that is too short for its icon or for its events. */
   function endSection(sectionIndex: number, time: number): number {
+    addParallelResearch(sectionIndex, Math.max(time, scale.endTime));
     const sectionCell = sectionCells[sectionIndex];
     const sectionDrafts = drafts.filter(
       (draft) => draft.sectionIndex === sectionIndex
@@ -236,17 +252,30 @@ export function createTimeline({
       const cell = Math.max(scale.getCell(time.startedAt), firstCell);
       const blockingResearch =
         time.townCenterResearch.filter(isTownCenterBlocked);
-      const blockingNames = blockingResearch.map(({ name }) => name);
+      const townCenterTechs = time.townCenterResearch.map(({ name }) => name);
 
       if (step.type === "research") {
-        const techs = (step.tech ?? []).filter(
-          (tech) => !blockingNames.includes(tech)
+        const otherTechs = (step.tech ?? []).filter(
+          (tech) => !townCenterTechs.includes(tech)
         );
-        if (techs.length > 0) addStep(step, cell, sectionIndex, techs);
-      } else if (blockingResearch.length === 0) {
+        if (otherTechs.length > 0) {
+          addStep({ ...step, tech: otherTechs }, cell, sectionIndex);
+        }
+      } else if (townCenterTechs.length === 0) {
         addStep(step, cell, stepSectionIndex);
       }
-      blockingResearch.forEach((research) => addResearch(step, research));
+
+      for (const research of time.townCenterResearch) {
+        if (blockingResearch.includes(research)) {
+          addResearch(step, research);
+          continue;
+        }
+        parallelResearch.push({
+          step:
+            step.type === "research" ? { ...step, tech: [research.name] } : step,
+          startedAt: research.startedAt,
+        });
+      }
     }
 
     // An advance ends when the next age is reached, if that time is known
@@ -259,6 +288,7 @@ export function createTimeline({
     sectionCells.push(nextSectionCell ?? scale.getCell(scale.endTime));
   });
 
+  addParallelResearch(sections.length - 1, Infinity);
   const endCell = Math.max(
     scale.getCell(scale.endTime),
     (sectionCells[sections.length - 1] ?? 0) + MIN_SECTION_CELLS
@@ -285,7 +315,10 @@ export function createTimeline({
       };
     }),
     openEnd: getOpenEnd(blocks, steps, cells),
-    minutes: getMinutes(startTime, scale.endTime).map((minute) => ({
+    minutes: getMinutes(
+      startTime,
+      Math.max(scale.endTime, lastEventTime)
+    ).map((minute) => ({
       minute,
       cell: scale.getCell(minute * 60),
     })),
@@ -385,7 +418,7 @@ interface NewVillagers {
   count: number;
 }
 
-function getNewVillagers(step: BuildOrderStep): NewVillagers | undefined {
+export function getNewVillagers(step: BuildOrderStep): NewVillagers | undefined {
   if (step.type === "newVillagers") {
     return { task: step.task, count: step.count };
   }

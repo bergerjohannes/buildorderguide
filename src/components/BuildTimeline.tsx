@@ -14,6 +14,7 @@ import {
 import {
   countVillagers,
   createTimeline,
+  getNewVillagers,
   OngoingAdvance,
   OpenEnd,
   ResearchBlock,
@@ -98,7 +99,12 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
     : [{ sections: groupStepsByAge(steps, uptimesByStep) }];
   const sharedPath = paths.find((path) => path.decisionText === undefined);
   const sharedSteps = getSharedSteps(steps);
-  const ongoingAdvance = getOngoingAdvance(sharedSteps, timesByStep);
+  const hasBranchSections = paths.some(
+    (path) => path !== sharedPath && path.sections.length > 0
+  );
+  const ongoingAdvance = hasBranchSections
+    ? getOngoingAdvance(sharedSteps, timesByStep)
+    : undefined;
   const sharedTimeline =
     sharedPath &&
     createPathTimeline(sharedPath, {
@@ -141,7 +147,9 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
           {decisionText && (
             // The color of the timeline starts to fade in behind the header
             <div
-              className="relative z-10 -mb-12 px-(--side-space)"
+              className={`relative z-10 px-(--side-space) ${
+                sections.length > 0 ? "-mb-12" : ""
+              }`}
               style={{ marginLeft }}
             >
               <DecisionHeader text={decisionText} />
@@ -532,8 +540,7 @@ function Item({ item, data }: { item: MomentItem; data: TimelineData }) {
   const count = getPictureCount(item);
   const description = describeStep(step, data);
   // The villagers above already have this description
-  const isPartOfVillagers =
-    step.type === "newVillagers" || step.type === "collectGold";
+  const isPartOfVillagers = getNewVillagers(step) !== undefined;
 
   return (
     <li
