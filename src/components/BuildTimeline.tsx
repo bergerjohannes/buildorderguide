@@ -507,6 +507,7 @@ function Line({ event }: { event: TimelineEvent }) {
 function Moment({ moment, data }: { moment: TimelineMoment; data: TimelineData }) {
   return (
     <li
+      aria-hidden={moment.items.every(isAlreadyDescribed)}
       className="pt-3 pl-2.5"
       style={{
         gridRow: `${FIRST_EVENT_ROW + moment.startRow} / span ${moment.rows}`,
@@ -555,21 +556,19 @@ function UnlimitedUnitArrow({
 }
 
 function Item({ item, data }: { item: MomentItem; data: TimelineData }) {
-  const { step, captions, cells, isFirstOfStep } = item;
+  const { step, captions, cells } = item;
   const count = getPictureCount(item);
   const description = describeStep(step, data);
-  // The villagers above already have this description
-  const isPartOfVillagers = getNewVillagers(step) !== undefined;
+  const isHidden = isAlreadyDescribed(item);
 
   return (
     <li
       title={description}
+      aria-hidden={isHidden}
       className="pr-3"
       style={{ width: cells * CELL_WIDTH }}
     >
-      {isFirstOfStep && !isPartOfVillagers && (
-        <span className="sr-only">{description}</span>
-      )}
+      {!isHidden && <span className="sr-only">{description}</span>}
       <div aria-hidden="true" className="flex">
         <Captioned captions={captions}>
           {count > 1 && <Count>{count}×</Count>}
@@ -578,6 +577,11 @@ function Item({ item, data }: { item: MomentItem; data: TimelineData }) {
       </div>
     </li>
   );
+}
+
+/** By the first picture of the step, or by the villagers above. */
+function isAlreadyDescribed({ step, isFirstOfStep }: MomentItem): boolean {
+  return !isFirstOfStep || getNewVillagers(step) !== undefined;
 }
 
 /** Centers the captions below the picture and its count. */
