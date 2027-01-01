@@ -14,6 +14,12 @@ export function getTimelinePicture(
   return `/images/Timeline/${category}/${name}.webp`;
 }
 
+export function getBuildingPicture(building: string): string | undefined {
+  // Both walls are shown as "Wall Up"
+  const name = building === "wall" ? "palisadeWall" : building;
+  return getTimelinePicture("buildings", name);
+}
+
 /** The game has one picture for all unique technologies of an age. */
 export function getTechnologyPicture(technology: string): string | undefined {
   if (uniqueTechnologies.castleAge.includes(technology)) {

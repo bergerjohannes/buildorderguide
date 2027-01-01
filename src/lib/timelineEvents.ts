@@ -1,6 +1,7 @@
 import { BuildOrderStep, Building } from "@/types/buildFormat";
 import { FarmChanges, isFarm } from "@/lib/stepCounts";
 import {
+  getBuildingPicture,
   getTaskPicture,
   getTechnologyPicture,
   getTimelinePicture,
@@ -77,7 +78,7 @@ export function createMomentItems(
   const buildings = getBuildings(step).map((building) => ({
     building,
     captions: optionalCaptions,
-    cells: getPictureCells("buildings", building.type, building.count),
+    cells: getPictureCells(getBuildingPicture(building.type), building.count),
   }));
   const techs = step.type === "research" ? step.tech : [];
   const techItems = (techs ?? []).map((tech) => ({
@@ -306,7 +307,10 @@ function getStepCells(step: BuildOrderStep): number {
         (getTaskPicture(step.to) ? 0 : 4)
       );
     case "trainUnit":
-      return getPictureCells("units", step.unit, Number(step.count));
+      return getPictureCells(
+        getTimelinePicture("units", step.unit),
+        Number(step.count)
+      );
     case "custom":
     case "collectGold":
       return TEXT_CELLS;
@@ -319,12 +323,8 @@ function getStepCells(step: BuildOrderStep): number {
   }
 }
 
-function getPictureCells(
-  category: "buildings" | "units",
-  name: string,
-  count: number
-): number {
-  const pictureCells = getTimelinePicture(category, name) ? 7 : 12;
+function getPictureCells(picture: string | undefined, count: number): number {
+  const pictureCells = picture ? 7 : 12;
   if (count >= 10) return pictureCells + 5;
   return pictureCells + (count > 1 ? 4 : 0);
 }

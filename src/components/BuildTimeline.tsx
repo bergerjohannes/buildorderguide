@@ -43,6 +43,7 @@ import {
   UnlimitedUnit,
 } from "@/lib/timelineEvents";
 import {
+  getBuildingPicture,
   getTaskPicture,
   getTechnologyPicture,
   getTimelinePicture,
@@ -160,7 +161,7 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
               label={decisionText ?? "Timeline"}
               timeline={timelines[index]}
               // The shared steps continue in the alternatives
-              hasOpenEnd={decisionText !== undefined || paths.length === 1}
+              hasOpenEnd={decisionText !== undefined || !hasBranchSections}
               marginLeft={marginLeft}
               data={data}
             />
@@ -659,7 +660,7 @@ function ItemPicture({
 function BuildingPicture({ building }: { building: Building }) {
   return (
     <Picture
-      src={getTimelinePicture("buildings", building.type)}
+      src={getBuildingPicture(building.type)}
       name={getBuildingLabel(building.type)}
       sizeClass="size-11"
       className="rounded-default bg-slate-200 p-1.25 dark:bg-slate-600"

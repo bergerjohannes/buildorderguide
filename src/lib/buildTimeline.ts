@@ -84,7 +84,7 @@ interface TimelineSettings {
  * All other steps are events below it, at the moment they happen.
  */
 export function createTimeline({
-  sections,
+  sections: allSections,
   timesByStep,
   farmChangesByStep,
   startingVillagers,
@@ -92,14 +92,32 @@ export function createTimeline({
   splitTime = Infinity,
   ongoingAdvance,
 }: TimelineSettings): Timeline {
+  const sections = moveLateSteps(allSections, timesByStep);
   const steps = sections.flatMap((section) => section.steps);
   const blocks: TownCenterBlock[] = [];
   const drafts: EventDraft[] = [];
   const sectionCells: number[] = [0];
-  const activities = getTownCenterActivities(steps, timesByStep);
-  // Research next to other Town Center work, which starts at its own time
-  let parallelResearch: { step: BuildOrderStep; startedAt: number }[] = [];
-  let lastEventTime = startTime;
+  const remainingAdvance = ongoingAdvance && {
+    ...ongoingAdvance,
+    startedAt: startTime,
+  };
+  const activities = getActivities(sections, timesByStep);
+  if (remainingAdvance) {
+    activities.unshift({
+      ...remainingAdvance,
+      sectionIndex: 0,
+      research: remainingAdvance,
+    });
+  }
+  const parallelResearch = getParallelResearch(activities, startTime);
+  // The shared steps already show an advance that is still running
+  let remainingResearch = parallelResearch.filter(
+    ({ research }) => research !== remainingAdvance
+  );
+  const lastEventTime = Math.max(
+    startTime,
+    ...remainingResearch.map(({ startedAt }) => startedAt)
+  );
   const scale = createTimeScale(startTime);
 
   function addStep(
@@ -126,17 +144,27 @@ export function createTimeline({
     }
   }
 
-  /** Places it in the age in which it starts, which can be a later one. */
-  function addParallelResearch(sectionIndex: number, sectionEndTime: number) {
-    const isInSection = ({ startedAt }: { startedAt: number }) =>
-      startedAt <= sectionEndTime;
+  function isParallel(townCenterResearch: TownCenterResearch): boolean {
+    return parallelResearch.some(
+      ({ research }) => research === townCenterResearch
+    );
+  }
 
-    for (const { step, startedAt } of parallelResearch.filter(isInSection)) {
-      const cell = Math.max(scale.getCell(startedAt), sectionCells[sectionIndex]);
-      addStep(step, cell, sectionIndex);
-      lastEventTime = Math.max(lastEventTime, startedAt);
+  /** Places it in the age in which it starts, not the one of its step. */
+  function addParallelResearch(sectionIndex: number, endTime: number) {
+    const isInSection = (item: ResearchActivity) =>
+      item.startedAt < endTime ||
+      (item.startedAt === endTime && item.sectionIndex <= sectionIndex);
+
+    for (const item of remainingResearch.filter(isInSection)) {
+      const { step, startedAt, research } = item;
+      addStep(
+        step.type === "research" ? { ...step, tech: [research.name] } : step,
+        Math.max(scale.getCell(startedAt), sectionCells[sectionIndex]),
+        sectionIndex
+      );
     }
-    parallelResearch = parallelResearch.filter((item) => !isInSection(item));
+    remainingResearch = remainingResearch.filter((item) => !isInSection(item));
   }
 
   /** Stretches an age that is too short for its icon or for its events. */
@@ -210,20 +238,8 @@ export function createTimeline({
     });
   }
 
-  // With several Town Centers, others can train villagers or research meanwhile
-  function isTownCenterBlocked(research: TownCenterResearch): boolean {
-    if (research.startedAt < scale.endTime - 1) return false;
-
-    return activities
-      .slice(activities.indexOf(research) + 1)
-      .every(({ startedAt }) => startedAt >= research.finishedAt - 1);
-  }
-
-  if (ongoingAdvance) {
-    const remainingAdvance = { ...ongoingAdvance, startedAt: startTime };
-    if (isTownCenterBlocked(remainingAdvance)) {
-      addResearch(ongoingAdvance.step, remainingAdvance);
-    }
+  if (remainingAdvance && !isParallel(remainingAdvance)) {
+    addResearch(remainingAdvance.step, remainingAdvance);
   }
 
   sections.forEach((section, sectionIndex) => {
@@ -250,8 +266,6 @@ export function createTimeline({
       }
 
       const cell = Math.max(scale.getCell(time.startedAt), firstCell);
-      const blockingResearch =
-        time.townCenterResearch.filter(isTownCenterBlocked);
       const townCenterTechs = time.townCenterResearch.map(({ name }) => name);
 
       if (step.type === "research") {
@@ -266,15 +280,7 @@ export function createTimeline({
       }
 
       for (const research of time.townCenterResearch) {
-        if (blockingResearch.includes(research)) {
-          addResearch(step, research);
-          continue;
-        }
-        parallelResearch.push({
-          step:
-            step.type === "research" ? { ...step, tech: [research.name] } : step,
-          startedAt: research.startedAt,
-        });
+        if (!isParallel(research)) addResearch(step, research);
       }
     }
 
@@ -328,15 +334,87 @@ export function createTimeline({
   };
 }
 
-/** Everything that keeps a Town Center busy, in the order of the steps. */
-function getTownCenterActivities(
-  steps: BuildOrderStep[],
+/** Steps that can only start when the next age is reached are part of it. */
+function moveLateSteps(
+  sections: AgeSection[],
   timesByStep: Map<BuildOrderStep, StepTime>
-): { startedAt: number }[] {
-  return steps.flatMap((step): { startedAt: number }[] => {
-    const time = timesByStep.get(step);
-    if (!time) return [];
-    return getNewVillagers(step) ? [time] : time.townCenterResearch;
+): AgeSection[] {
+  let lateSteps: BuildOrderStep[] = [];
+
+  return sections.map((section, index) => {
+    const steps = [...lateSteps, ...section.steps];
+    lateSteps = [];
+
+    const { nextUptime } = section;
+    const isLastSection = index === sections.length - 1;
+    if (nextUptime === undefined || isLastSection) return { ...section, steps };
+
+    const lateIndex = steps.findIndex((step) => {
+      const time = timesByStep.get(step);
+      return time !== undefined && time.startedAt >= nextUptime;
+    });
+    if (lateIndex >= 0) lateSteps = steps.splice(lateIndex);
+    return { ...section, steps };
+  });
+}
+
+/** Something that keeps a Town Center busy. */
+interface Activity {
+  step: BuildOrderStep;
+  sectionIndex: number;
+  startedAt: number;
+  finishedAt: number;
+  research?: TownCenterResearch; // Not for new villagers
+}
+
+interface ResearchActivity extends Activity {
+  research: TownCenterResearch;
+}
+
+function getActivities(
+  sections: AgeSection[],
+  timesByStep: Map<BuildOrderStep, StepTime>
+): Activity[] {
+  return sections.flatMap((section, sectionIndex) =>
+    section.steps.flatMap((step): Activity[] => {
+      const time = timesByStep.get(step);
+      if (!time) return [];
+      if (getNewVillagers(step)) {
+        const { startedAt, finishedAt } = time;
+        return [{ step, sectionIndex, startedAt, finishedAt }];
+      }
+      return time.townCenterResearch.map((research) => ({
+        step,
+        // The advance is part of the next section
+        sectionIndex: step.type === "ageUp" ? sectionIndex + 1 : sectionIndex,
+        startedAt: research.startedAt,
+        finishedAt: research.finishedAt,
+        research,
+      }));
+    })
+  );
+}
+
+/**
+ * With several Town Centers, others can train villagers or research meanwhile.
+ * Such research has no room in the Town Center row, so it is shown below.
+ */
+function getParallelResearch(
+  activities: Activity[],
+  startTime: number
+): ResearchActivity[] {
+  let rowEndTime = startTime;
+
+  return activities.filter((activity, index): activity is ResearchActivity => {
+    const { research, startedAt, finishedAt } = activity;
+    const isParallel =
+      research !== undefined &&
+      (startedAt < rowEndTime - 1 ||
+        activities
+          .slice(index + 1)
+          .some((later) => later.startedAt < finishedAt - 1));
+    if (!isParallel) rowEndTime = Math.max(rowEndTime, finishedAt);
+    return isParallel;
   });
 }
 
