@@ -75,7 +75,7 @@ interface TimelineSettings {
   farmChangesByStep: Map<BuildOrderStep, FarmChanges>;
   startingVillagers: number;
   startTime: number;
-  splitTime?: number; // Cuts off an advance that the alternatives continue
+  splitTime?: number; // Cuts off research if the alternatives continue an advance
   ongoingAdvance?: OngoingAdvance; // Continued from the shared steps
 }
 
@@ -109,7 +109,8 @@ export function createTimeline({
       research: remainingAdvance,
     });
   }
-  const parallelResearch = getParallelResearch(activities, startTime);
+  const uptimes = sections.flatMap(({ nextUptime }) => nextUptime ?? []);
+  const parallelResearch = getParallelResearch(activities, uptimes, startTime);
   // The shared steps already show an advance that is still running
   let remainingResearch = parallelResearch.filter(
     ({ research }) => research !== remainingAdvance
@@ -226,15 +227,14 @@ export function createTimeline({
   }
 
   function addResearch(step: BuildOrderStep, research: TownCenterResearch) {
-    const finishedAt =
-      step.type === "ageUp"
-        ? Math.min(research.finishedAt, splitTime)
-        : research.finishedAt;
     blocks.push({
       type: "research",
       step,
       name: research.name,
-      ...scale.addBlock(research.startedAt, finishedAt),
+      ...scale.addBlock(
+        Math.min(research.startedAt, splitTime),
+        Math.min(research.finishedAt, splitTime)
+      ),
     });
   }
 
@@ -412,10 +412,12 @@ function getActivities(
 
 /**
  * With several Town Centers, others can train villagers or research meanwhile.
- * Such research has no room in the Town Center row, so it is shown below.
+ * Such research has no room in the Town Center row, so it is shown below. This
+ * includes research that is still running when another one reaches the next age.
  */
 function getParallelResearch(
   activities: Activity[],
+  uptimes: number[],
   startTime: number
 ): ResearchActivity[] {
   let rowEndTime = startTime;
@@ -425,6 +427,7 @@ function getParallelResearch(
     const isParallel =
       research !== undefined &&
       (startedAt < rowEndTime - 1 ||
+        uptimes.some((time) => startedAt < time && finishedAt > time + 1) ||
         activities
           .slice(index + 1)
           .some((later) => later.startedAt < finishedAt - 1));
