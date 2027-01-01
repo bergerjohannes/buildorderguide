@@ -9,11 +9,12 @@
   --muted: #F7F8FE;
   --badge: var(--muted);
   --age: var(--muted);
-  --age-dark: #F3EBC4;
-  --age-transition: #D0E0EA;
-  --age-feudal: #F3D1D2;
-  --age-castle: #E9D8FA;
-  --age-imperial: #FCD0B0;
+  /* Same colors and strength as the mobile menu tiles, plus violet. */
+  --age-dark: color-mix(in oklab, var(--color-amber-500) 30%, transparent);
+  --age-transition: color-mix(in oklab, var(--color-sky-500) 30%, transparent);
+  --age-feudal: color-mix(in oklab, var(--color-rose-500) 30%, transparent);
+  --age-castle: color-mix(in oklab, var(--color-violet-500) 30%, transparent);
+  --age-imperial: color-mix(in oklab, var(--color-emerald-500) 30%, transparent);
   --elevation-default: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   --elevation-hover: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 }
@@ -27,11 +28,6 @@
     --primary: #7AC5CC;
     --muted: #1E293B;
     --badge: #0F172A;
-    --age-dark: #574B18;
-    --age-transition: #24435C;
-    --age-feudal: #56292F;
-    --age-castle: #412F66;
-    --age-imperial: #613A1C;
     --elevation-default: 0 0 0 1px rgb(241 245 249 / 0.08), 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
     --elevation-hover: 0 0 0 1px rgb(241 245 249 / 0.16), 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
   }

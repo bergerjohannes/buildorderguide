@@ -21,7 +21,7 @@ const MENU_ITEMS: MenuItem[] = [
     href: "/",
     label: "Builds",
     description: "Browse all build orders",
-    image: "/images/Res/Aoe2de_villagers.png",
+    image: "/images/Menu/Villagers.png",
     colorClasses: "from-sky-500/30 to-sky-500/10",
     isActive: (pathname) => pathname === "/" || pathname.startsWith("/builds/"),
   },
@@ -37,7 +37,7 @@ const MENU_ITEMS: MenuItem[] = [
     href: "/uptime",
     label: "Uptime",
     description: "Calculate your uptime",
-    image: "/images/Ages/castle_age_de.png",
+    image: "/images/Menu/CastleAge.png",
     colorClasses: "from-rose-500/30 to-rose-500/10",
     isActive: (pathname) => pathname === "/uptime",
   },
@@ -45,7 +45,7 @@ const MENU_ITEMS: MenuItem[] = [
     href: "/about",
     label: "About",
     description: "Learn about the project",
-    image: "/images/Res/Aoe2de_ship.png",
+    image: "/images/Menu/Ship.png",
     colorClasses: "from-emerald-500/30 to-emerald-500/10",
     isActive: (pathname) => pathname === "/about",
   },
@@ -58,13 +58,14 @@ export default function MobileMenu() {
   const { currentUser } = useAuth();
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const accountHref = currentUser ? "/profile" : "/login";
 
   function openMenu() {
     dialogRef.current?.showModal();
-    closeButtonRef.current?.focus();
+    // Focus the panel, as some phones draw a focus ring around a focused button.
+    panelRef.current?.focus();
     contentRef.current?.scrollTo(0, 0);
   }
 
@@ -102,11 +103,10 @@ export default function MobileMenu() {
         onClick={handleDialogClick}
         className="mobile-menu md:hidden fixed inset-x-0 top-0 pointer-events-none open:pointer-events-auto w-full max-w-none max-h-none rounded-b-2xl bg-background text-foreground [clip-path:inset(0_0_calc(100%-4rem)_0)] open:[clip-path:inset(0)] starting:open:[clip-path:inset(0_0_calc(100%-4rem)_0)] transition-[clip-path,overlay,display] transition-discrete duration-250 ease-out motion-reduce:transition-none backdrop:bg-black/60"
       >
-        <div className="flex max-h-dvh flex-col">
+        <div ref={panelRef} tabIndex={-1} className="flex max-h-dvh flex-col outline-none">
           <div className="flex min-h-16 shrink-0 items-center justify-between px-4">
             <SiteLogo onClick={closeMenu} />
             <IconButton
-              ref={closeButtonRef}
               label="Close menu"
               iconPath="M6 18L18 6M6 6l12 12"
               onClick={closeMenu}

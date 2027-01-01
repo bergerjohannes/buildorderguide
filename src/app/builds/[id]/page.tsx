@@ -108,8 +108,8 @@ const BuildHeader = ({
       <Image
         src={build.imageURL || placeholderImage}
         alt={build.title}
-        width={150}
-        height={112}
+        width={128}
+        height={128}
         className="mb-4 mx-auto object-cover"
         onError={(e) => {
           e.currentTarget.src = placeholderImage;
