@@ -1,5 +1,4 @@
 import { BuildOrderStep } from "@/types/buildFormat";
-import { isSameTechnology } from "@/lib/gameConstants";
 import { countBuildingsInStep } from "@/lib/stepCounts";
 import { getRequiredTech, getTechRule, isFreeTech } from "@/lib/gameRules";
 
@@ -96,7 +95,7 @@ interface Timeline {
   villagers: number;
   townCenters: number[]; // When each Town Center is free again, in seconds
   freeVillagersAt: number[]; // When each unused free villager appears
-  techsFinishedAt: Record<string, number>; // Uses lowercase names
+  techsFinishedAt: Record<string, number>;
   currentTime: number; // When the steps so far are done, apart from research
   uptimes: Record<string, number>; // When each age is reached
   townCenterResearch: TownCenterResearch[];
@@ -319,14 +318,13 @@ function researchTech(timeline: Timeline, tech: string): Timeline {
   if (isFreeTech(tech, timeline.civilization)) return timeline;
 
   const townCenterSeconds =
-    findTechSeconds(timeline.bonus.techSeconds, tech) ??
-    findTechSeconds(TOWN_CENTER_TECH_SECONDS, tech);
+    timeline.bonus.techSeconds?.[tech] ?? TOWN_CENTER_TECH_SECONDS[tech];
   if (townCenterSeconds !== undefined) {
     return researchAtTownCenter(timeline, tech, townCenterSeconds);
   }
 
   // Other technologies don't keep a Town Center busy
-  const seconds = findTechSeconds(ECONOMIC_TECH_SECONDS, tech);
+  const seconds: number | undefined = ECONOMIC_TECH_SECONDS[tech];
   if (seconds === undefined) return timeline;
 
   const startedAt = Math.max(
@@ -374,8 +372,8 @@ function finishTech(
   finishedAt: number
 ): Timeline {
   const isEconomicTech =
-    findTechSeconds(ECONOMIC_TECH_SECONDS, tech) !== undefined ||
-    ["wheelbarrow", "handcart"].includes(tech.toLowerCase());
+    tech in ECONOMIC_TECH_SECONDS ||
+    ["wheelbarrow", "handCart"].includes(tech);
   const hasFreeVillager =
     isEconomicTech && timeline.bonus.hasFreeVillagerPerEconomicTech;
 
@@ -383,7 +381,7 @@ function finishTech(
     ...timeline,
     techsFinishedAt: {
       ...timeline.techsFinishedAt,
-      [tech.toLowerCase()]: finishedAt,
+      [tech]: finishedAt,
     },
     freeVillagersAt: hasFreeVillager
       ? sortTimes([...timeline.freeVillagersAt, finishedAt])
@@ -460,20 +458,11 @@ function getRequiredTechFinishedAt(timeline: Timeline, tech: string): number {
     getTechRule(tech),
     timeline.civilization
   );
-  return timeline.techsFinishedAt[requiredTech?.toLowerCase() ?? ""] ?? 0;
+  return timeline.techsFinishedAt[requiredTech ?? ""] ?? 0;
 }
 
 function getWorkRateAt(timeline: Timeline, time: number): number {
   return timeline.bonus.workRates?.[getAgeAt(timeline, time)] ?? 1;
-}
-
-function findTechSeconds(
-  techSeconds: Record<string, number> | undefined,
-  tech: string
-): number | undefined {
-  return Object.entries(techSeconds ?? {}).find(([knownTech]) =>
-    isSameTechnology(knownTech, tech)
-  )?.[1];
 }
 
 function replaceTime(times: number[], index: number, time: number): number[] {
