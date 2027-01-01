@@ -1,15 +1,4 @@
-import { BuildOrderStep, Resources } from "@/types/buildFormat";
 import { toTitleCaseLabel } from "@/lib/text";
-
-export interface ParsedStepInfo {
-  action: string;
-  resource?: string;
-  amount?: number;
-  condition?: string;
-  building?: string;
-  unit?: string;
-  details?: string;
-}
 
 function convertCamelCaseToReadable(camelCaseString: string): string {
   // Insert spaces before capital letters and numbers
@@ -40,104 +29,6 @@ export function convertTaskToReadableText(taskString: string): string {
 
   const readable = convertCamelCaseToReadable(taskString);
   return toTitleCaseLabel(readable);
-}
-
-export function parseCamelCaseStep(stepName: string): ParsedStepInfo {
-  const info: ParsedStepInfo = {
-    action: stepName
-  };
-
-  // Extract numbers (amounts, counts)
-  const numberMatch = stepName.match(/(\d+)/);
-  if (numberMatch) {
-    info.amount = parseInt(numberMatch[1]);
-  }
-
-  // Extract resource names
-  const resourcePatterns = ['gold', 'food', 'wood', 'stone'];
-  for (const resource of resourcePatterns) {
-    if (stepName.toLowerCase().includes(resource)) {
-      info.resource = resource;
-      break;
-    }
-  }
-
-  // Extract building names
-  const buildingPatterns = [
-    'barracks', 'range', 'archeryrange', 'stable', 'market', 'blacksmith',
-    'mill', 'lumbercamp', 'miningcamp', 'dock', 'monastery', 'university',
-    'castle', 'towncenter', 'house', 'farm', 'wall', 'gate', 'tower'
-  ];
-  for (const building of buildingPatterns) {
-    if (stepName.toLowerCase().includes(building)) {
-      info.building = building;
-      break;
-    }
-  }
-
-  // Extract unit names
-  const unitPatterns = [
-    'villager', 'militia', 'archer', 'spearman', 'scout', 'knight',
-    'crossbow', 'longsword', 'pikeman', 'cavalry', 'monk'
-  ];
-  for (const unit of unitPatterns) {
-    if (stepName.toLowerCase().includes(unit)) {
-      info.unit = unit;
-      break;
-    }
-  }
-
-  // Extract conditions (after/when/before/if)
-  const conditionMatch = stepName.match(/after([A-Z][a-z]*)/i);
-  if (conditionMatch) {
-    info.condition = conditionMatch[1].toLowerCase();
-  }
-
-  // Determine action based on common patterns
-  if (stepName.toLowerCase().includes('collect')) {
-    info.action = 'collect';
-  } else if (stepName.toLowerCase().includes('build')) {
-    info.action = 'build';
-  } else if (stepName.toLowerCase().includes('train')) {
-    info.action = 'train';
-  } else if (stepName.toLowerCase().includes('research')) {
-    info.action = 'research';
-  } else if (stepName.toLowerCase().includes('move')) {
-    info.action = 'move';
-  } else if (stepName.toLowerCase().includes('lure')) {
-    info.action = 'lure';
-  }
-
-  return info;
-}
-
-export function createStepFromString(stepName: string, resources: Resources): BuildOrderStep {
-  const parsed = parseCamelCaseStep(stepName);
-  
-  // Try to determine step type based on parsed information
-  if (parsed.building && parsed.action === 'build') {
-    return {
-      type: "build",
-      buildings: [{ type: parsed.building, count: parsed.amount || 1 }],
-      resources
-    };
-  }
-  
-  if (parsed.unit && parsed.action === 'train') {
-    return {
-      type: "trainUnit",
-      unit: parsed.unit,
-      count: parsed.amount || 1,
-      resources
-    };
-  }
-  
-  // Default to custom step for unrecognized patterns
-  return {
-    type: "custom",
-    text: stepName.replace(/([A-Z])/g, ' $1').trim(),
-    resources
-  };
 }
 
 // Special game terms that should be capitalized
@@ -182,11 +73,4 @@ function smartCapitalize(word: string, isFirstWord: boolean = false): string {
     return capitalizeWord(word);
   }
   return word.toLowerCase();
-}
-
-export function formatStepDescription(step: BuildOrderStep): string {
-  switch (step.type) {
-    default:
-      return '';
-  }
 }
