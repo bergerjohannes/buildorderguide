@@ -262,7 +262,7 @@ function Clock({ minutes }: { minutes: Timeline["minutes"] }) {
 }
 
 function Age({
-  timelineSection: { section, startCell, cells, blocks, events },
+  timelineSection: { section, startCell, cells, items },
   data,
   isLast,
 }: {
@@ -308,26 +308,41 @@ function Age({
       </div>
 
       <ol className="contents">
-        {blocks.map((block, index) =>
-          block.type === "villagers" ? (
-            <Villagers key={index} block={block} data={data} />
-          ) : (
-            <Research key={index} block={block} />
-          )
-        )}
-        {events.map((event, index) => (
-          <React.Fragment key={index}>
-            <Line event={event} />
-            {event.type === "moment" ? (
-              <Moment moment={event} data={data} />
-            ) : (
-              <UnlimitedUnitArrow unit={event} data={data} />
-            )}
-          </React.Fragment>
+        {items.map((item, index) => (
+          <TimelineItem key={index} item={item} data={data} />
         ))}
       </ol>
     </section>
   );
+}
+
+function TimelineItem({
+  item,
+  data,
+}: {
+  item: TimelineSection["items"][number];
+  data: TimelineData;
+}) {
+  switch (item.type) {
+    case "villagers":
+      return <Villagers block={item} data={data} />;
+    case "research":
+      return <Research block={item} />;
+    case "moment":
+      return (
+        <>
+          <Line event={item} />
+          <Moment moment={item} data={data} />
+        </>
+      );
+    case "unlimitedUnit":
+      return (
+        <>
+          <Line event={item} />
+          <UnlimitedUnitArrow unit={item} data={data} />
+        </>
+      );
+  }
 }
 
 function Villagers({ block, data }: { block: VillagerBlock; data: TimelineData }) {

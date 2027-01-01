@@ -21,6 +21,7 @@ const MIN_SECTION_CELLS = 12; // Enough room for the icons of the age
 export interface VillagerBlock {
   type: "villagers";
   step: BuildOrderStep;
+  stepIndex: number;
   task: string;
   count: number;
   lastVillager: number;
@@ -34,6 +35,7 @@ export interface VillagerBlock {
 export interface ResearchBlock {
   type: "research";
   step: BuildOrderStep;
+  stepIndex: number;
   name: string;
   startCell: number;
   cells: number;
@@ -51,8 +53,7 @@ export interface TimelineSection {
   section: AgeSection;
   startCell: number;
   cells: number;
-  blocks: TownCenterBlock[];
-  events: TimelineEvent[];
+  items: (TownCenterBlock | TimelineEvent)[]; // In the order they happen
 }
 
 export interface Timeline {
@@ -124,10 +125,17 @@ export function createTimeline({
   function addStep(
     step: BuildOrderStep,
     startCell: number,
-    sectionIndex: number
+    sectionIndex: number,
+    stepIndex = steps.indexOf(step)
   ) {
     if (isUnlimitedUnit(step)) {
-      drafts.push({ type: "unlimitedUnit", step, startCell, sectionIndex });
+      drafts.push({
+        type: "unlimitedUnit",
+        step,
+        startCell,
+        sectionIndex,
+        stepIndex,
+      });
       return;
     }
 
@@ -141,7 +149,13 @@ export function createTimeline({
     if (moment?.type === "moment") {
       moment.items.push(...items);
     } else {
-      drafts.push({ type: "moment", items, startCell, sectionIndex });
+      drafts.push({
+        type: "moment",
+        items,
+        startCell,
+        sectionIndex,
+        stepIndex,
+      });
     }
   }
 
@@ -162,7 +176,8 @@ export function createTimeline({
       addStep(
         step.type === "research" ? { ...step, tech: [research.name] } : step,
         Math.max(scale.getCell(startedAt), sectionCells[sectionIndex]),
-        sectionIndex
+        sectionIndex,
+        steps.indexOf(step)
       );
     }
     remainingResearch = remainingResearch.filter((item) => !isInSection(item));
@@ -216,6 +231,7 @@ export function createTimeline({
     blocks.push({
       type: "villagers",
       step,
+      stepIndex: steps.indexOf(step),
       task,
       count,
       lastVillager,
@@ -230,6 +246,7 @@ export function createTimeline({
     blocks.push({
       type: "research",
       step,
+      stepIndex: steps.indexOf(step),
       name: research.name,
       ...scale.addBlock(
         Math.min(research.startedAt, splitTime),
@@ -292,7 +309,12 @@ export function createTimeline({
           (tech) => !townCenterTechs.includes(tech)
         );
         if (otherTechs.length > 0) {
-          addStep({ ...step, tech: otherTechs }, cell, sectionIndex);
+          addStep(
+            { ...step, tech: otherTechs },
+            cell,
+            sectionIndex,
+            steps.indexOf(step)
+          );
         }
       } else if (townCenterTechs.length === 0) {
         addStep(step, cell, stepSectionIndex);
@@ -338,10 +360,14 @@ export function createTimeline({
         section,
         startCell,
         cells: nextCell - startCell,
-        blocks: blocks.filter(
-          (block) => block.startCell >= startCell && block.startCell < nextCell
+        items: [
+          ...blocks.filter(
+            (block) => block.startCell >= startCell && block.startCell < nextCell
+          ),
+          ...events.filter((event) => event.sectionIndex === index),
+        ].sort(
+          (a, b) => a.startCell - b.startCell || a.stepIndex - b.stepIndex
         ),
-        events: events.filter((event) => event.sectionIndex === index),
       };
     }),
     openEnd: getOpenEnd(blocks, steps, cells),
@@ -505,6 +531,9 @@ function createTimeScale(startTime: number) {
 }
 
 function getMinutes(startTime: number, endTime: number): number[] {
+  // Without villagers, no time is known
+  if (endTime === 0) return [];
+
   const firstMinute = Math.ceil(startTime / 60);
   const lastMinute = Math.floor(endTime / 60);
   return Array.from(

@@ -49,6 +49,7 @@ interface EventPosition {
 export interface TimelineMoment extends EventPosition {
   type: "moment";
   sectionIndex: number;
+  stepIndex: number; // Of the first step
   items: MomentItem[];
 }
 
@@ -58,13 +59,18 @@ type TrainUnitStep = Extract<BuildOrderStep, { type: "trainUnit" }>;
 export interface UnlimitedUnit extends EventPosition {
   type: "unlimitedUnit";
   sectionIndex: number;
+  stepIndex: number;
   step: TrainUnitStep;
 }
 
 export type TimelineEvent = TimelineMoment | UnlimitedUnit;
 
 /** An event before it is known how much room it has. */
-export type EventDraft = { startCell: number; sectionIndex: number } & (
+export type EventDraft = {
+  startCell: number;
+  sectionIndex: number;
+  stepIndex: number;
+} & (
   | { type: "moment"; items: MomentItem[] }
   | { type: "unlimitedUnit"; step: TrainUnitStep }
 );
