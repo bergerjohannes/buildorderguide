@@ -10,11 +10,8 @@ export function getTimelinePicture(
   category: PictureCategory,
   name: string
 ): string | undefined {
-  // Some older builds use a different capitalization, e.g. "TwoManSaw"
-  const pictureName = timelinePictures[category].find(
-    (picture) => picture.toLowerCase() === name.toLowerCase()
-  );
-  return pictureName && `/images/Timeline/${category}/${pictureName}.webp`;
+  if (!timelinePictures[category].includes(name)) return undefined;
+  return `/images/Timeline/${category}/${name}.webp`;
 }
 
 /** The game has one picture for all unique technologies of an age. */
@@ -40,5 +37,5 @@ export function getTaskPicture(task: string): string | undefined {
   if (["wood", "gold", "stone", "build"].includes(normalizedTask)) {
     return getResourceImagePath(taskToResource(task));
   }
-  return getTimelinePicture("tasks", normalizedTask);
+  return getTimelinePicture("tasks", task);
 }

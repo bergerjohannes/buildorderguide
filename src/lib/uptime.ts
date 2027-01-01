@@ -97,9 +97,9 @@ interface Timeline {
   townCenters: number[]; // When each Town Center is free again, in seconds
   freeVillagersAt: number[]; // When each unused free villager appears
   techsFinishedAt: Record<string, number>; // Uses lowercase names
-  townCenterResearch: TownCenterResearch[];
   currentTime: number; // When the steps so far are done, apart from research
   uptimes: Record<string, number>; // When each age is reached
+  townCenterResearch: TownCenterResearch[];
 }
 
 interface UptimeSettings {
