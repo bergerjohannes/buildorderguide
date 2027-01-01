@@ -15,14 +15,18 @@ export function getWallText(buildingType: string): string | undefined {
 
 /** E.g. "2 Houses + Wall Up". Walls are last, so "Build" can be in front. */
 export function formatBuildings(buildings: Building[]): string {
-  const { walls, otherBuildings } = splitWalls(buildings);
-  return [...otherBuildings, ...walls].map(formatBuilding).join(" + ");
+  const wallTexts = buildings.flatMap(({ type }) => getWallText(type) ?? []);
+  const otherTexts = buildings
+    .filter(({ type }) => !getWallText(type))
+    .map(formatBuilding);
+
+  return [...otherTexts, ...new Set(wallTexts)].join(" + ");
 }
 
 /** E.g. "1 Builds House + Wall Up" or "1 Walls Up" */
 export function formatBuilders(count: number, buildings: Building[]): string {
   const text = formatBuildings(buildings);
-  const hasOnlyWalls = splitWalls(buildings).otherBuildings.length === 0;
+  const hasOnlyWalls = buildings.every(({ type }) => getWallText(type));
 
   if (hasOnlyWalls) {
     return `${count} ${count > 1 ? text : text.replace(/^Wall/, "Walls")}`;
@@ -30,17 +34,7 @@ export function formatBuilders(count: number, buildings: Building[]): string {
   return `${count} Build${count > 1 ? "" : "s"} ${text}`;
 }
 
-function splitWalls(buildings: Building[]) {
-  return {
-    walls: buildings.filter(({ type }) => getWallText(type)),
-    otherBuildings: buildings.filter(({ type }) => !getWallText(type)),
-  };
-}
-
 function formatBuilding({ type, count }: Building): string {
-  const wallText = getWallText(type);
-  if (wallText) return wallText;
-
   const name = type === "archeryRange" ? "Range" : getBuildingLabel(type);
   return count > 1 ? `${count} ${pluralize(name, count)}` : name;
 }
