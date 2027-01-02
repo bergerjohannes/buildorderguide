@@ -464,21 +464,23 @@ function OpenTownCenter({
 }: {
   openEnd: OpenEnd;
 }) {
-  const width = OPEN_END_VILLAGERS * VILLAGER_CELLS * CELL_WIDTH;
+  const villagerWidth = VILLAGER_CELLS * CELL_WIDTH;
+  // Narrower if there is little room, so that it doesn't add more to scroll
+  const maxWidth = OPEN_END_VILLAGERS * villagerWidth;
 
   return (
     <>
       <div
         aria-hidden="true"
-        className="flex items-center mask-fade-out text-center text-xs text-foreground/70 tabular-nums"
+        className="flex items-center overflow-hidden mask-fade-out text-center text-xs text-foreground/70 tabular-nums"
         style={{
           gridRow: NUMBERS_ROW,
           gridColumn: `${startCell + 1} / -1`,
-          width,
+          maxWidth,
         }}
       >
         {Array.from({ length: OPEN_END_VILLAGERS }, (_, index) => (
-          <span key={index} className="flex-1">
+          <span key={index} className="shrink-0" style={{ width: villagerWidth }}>
             {firstVillager + index}
           </span>
         ))}
@@ -489,7 +491,7 @@ function OpenTownCenter({
         style={{
           gridRow: TOWN_CENTER_ROW,
           gridColumn: `${startCell + 1} / -1`,
-          width,
+          maxWidth,
         }}
       />
     </>
