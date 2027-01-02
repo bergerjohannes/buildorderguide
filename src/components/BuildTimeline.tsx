@@ -124,7 +124,7 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
   );
   // Centers the widest path. The others start at the same position.
   const maxWidth = Math.max(...timelines.map(({ cells }) => cells)) * CELL_WIDTH;
-  const marginLeft = `max(0px, (100% - ${maxWidth}px) / 2 - var(--side-space))`;
+  const marginLeft = `max(0px, (100cqw - ${maxWidth}px) / 2 - var(--side-space))`;
 
   function createPathTimeline(
     { sections }: AlternativePath,
@@ -144,7 +144,7 @@ export default function BuildTimeline({ build }: BuildTimelineProps) {
   }
 
   return (
-    <div className="space-y-6 [--side-space:1.5rem] sm:[--side-space:4rem]">
+    <div className="@container space-y-6 [--side-space:1.5rem] sm:[--side-space:4rem]">
       {paths.map(({ decisionText, sections }, index) => (
         <div key={index} className="space-y-4">
           {decisionText && (
@@ -194,13 +194,13 @@ function TimelineStrip({
       tabIndex={0}
       className="relative overflow-x-auto"
     >
-      {/* Cuts off the color that fades out at the end, so it can't be scrolled to */}
-      <div className="w-fit min-w-full overflow-x-clip">
+      <div className="w-fit min-w-full">
         <div
-          className="isolate grid w-fit px-(--side-space)"
+          className="isolate grid pl-(--side-space)"
           style={{
             marginLeft,
-            gridTemplateColumns: `repeat(${timeline.cells}, ${CELL_WIDTH}px)`,
+            // The last column is the room in which the timeline fades out
+            gridTemplateColumns: `repeat(${timeline.cells}, ${CELL_WIDTH}px) minmax(var(--side-space), 1fr)`,
             gridTemplateRows: getGridRows(timeline.rows),
           }}
         >
@@ -228,7 +228,7 @@ function Clock({ minutes }: { minutes: Timeline["minutes"] }) {
       <div
         aria-hidden="true"
         className="self-end border-b border-foreground/15"
-        style={{ gridRow: CLOCK_ROW, gridColumn: "1 / -1" }}
+        style={{ gridRow: CLOCK_ROW, gridColumn: "1 / -2" }}
       />
       {minutes.map(({ minute, cell }) => {
         const hasLabel = minute % 2 === 0;
@@ -270,16 +270,26 @@ function Age({
   isLast: boolean;
 }) {
   const gridColumn = `${startCell + 1} / span ${cells}`;
+  const width = cells * CELL_WIDTH;
   const isTitleVisible = !section.isTransition && cells >= MIN_TITLE_CELLS;
 
   return (
     <section className={`${getAgeColorClass(section.title)} contents`}>
       <div
         aria-hidden="true"
-        className={`-z-10 flex flex-col ${
-          isLast ? "-mr-120 mask-r-from-[calc(100%-30rem)]" : ""
-        }`}
-        style={{ gridRow: "1 / -1", gridColumn }}
+        className="-z-10 flex flex-col"
+        style={
+          isLast
+            ? {
+                gridRow: "1 / -1",
+                gridColumn: `${startCell + 1} / -1`,
+                maxWidth: `calc(${width}px + 30rem)`,
+                // Starts earlier if there is little room after the age, so that
+                // the color is gone where the scrolling ends
+                maskImage: `linear-gradient(to right, black max(0px, min(${width}px, 100% - 10rem)), transparent)`,
+              }
+            : { gridRow: "1 / -1", gridColumn }
+        }
       >
         <div className="h-45 bg-linear-to-b from-transparent via-age/6 to-age/16 dark:via-age/15 dark:to-age/40" />
         <div className="grow bg-linear-to-b from-age/16 from-50% to-transparent dark:from-age/40" />
@@ -463,7 +473,7 @@ function OpenTownCenter({
         className="flex items-center mask-fade-out text-center text-xs text-foreground/70 tabular-nums"
         style={{
           gridRow: NUMBERS_ROW,
-          gridColumnStart: startCell + 1,
+          gridColumn: `${startCell + 1} / -1`,
           width,
         }}
       >
@@ -478,7 +488,7 @@ function OpenTownCenter({
         className="resource-none ml-px rounded-l-default border border-r-0 border-resource bg-resource/30 mask-fade-out"
         style={{
           gridRow: TOWN_CENTER_ROW,
-          gridColumnStart: startCell + 1,
+          gridColumn: `${startCell + 1} / -1`,
           width,
         }}
       />
